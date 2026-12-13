@@ -61,7 +61,7 @@ SHOCHUPREFIX=~/.shochu ./out/bin/shochu hostname.exe
 
 Shochu serves as the standalone Windows/NT runtime core of the BSD-3-Clause Pisco compatibility stack:
 
-- **[Pisco](https://github.com/buntatoes/pisco)** — Steam Play compatibility tool, native H launcher and regression gate (`pisco`, `pisco-regress`), V cleanup CLI (`pisco-clean`), Zig prefix/PE tooling, and inlined **Campari** / **Cask** / **Decant** (`BSD-3-Clause`).
+- **[Pisco](https://github.com/buntatoes/pisco)** — Steam Play compatibility tool, native H launcher, cleanup CLI (`pisco-clean`), regression gate (`pisco-regress`), prefix/PE tooling, and inlined **Campari** / **Cask** / **Decant** (`BSD-3-Clause`).
 - **[Bitters](https://github.com/buntatoes/bitters)** — From-scratch Direct3D 8–12 and DXGI to Vulkan 1.3/1.4 translation layer in Zig and H (`BSD-3-Clause`).
 - **[Tonic](https://github.com/buntatoes/tonic)** — From-scratch SAPI 5 (`sapi.dll`) speech synthesis (Klatt formant TTS, optional host `libspeechd` bridge) and finite-grammar MFCC/DTW ASR engine in H (`BSD-3-Clause`).
 - **[Coupe](https://github.com/buntatoes/coupe)**, **[Potato](https://github.com/buntatoes/potato)**, & **[Tumbler](https://github.com/buntatoes/tumbler)** — Companion geometry/math (`libgraphene-1.0` in H, `BSD-3-Clause`), OpenXR 1.1 loader/bridge (`libopenxr_loader.so` and `shochuopenxr` in Zig, `BSD-3-Clause`), and AV1 decoder (`libdav1d` v7 C-ABI in Zig and Assembly, `BSD-3-Clause` + `PATENTS.AV1`) libraries.
