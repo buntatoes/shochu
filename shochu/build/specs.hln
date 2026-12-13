@@ -1,0 +1,333 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 buntatoes
+#
+# Host binaries, shared libraries, NLS tables, and non-DLL H test suite specs.
+
+class HostToolSpec
+  name: String
+  entry: String
+  deps: Array[String]
+
+  def initialize(@name: String, @entry: String, @deps: Array[String])
+  end
+end
+
+class SuiteSpec
+  test_src: String
+  inc_dir: String
+  deps: Array[String]
+
+  def initialize(@test_src: String, @inc_dir: String, @deps: Array[String])
+  end
+end
+
+class NlsSpec
+  flag: String
+  arg: String
+  out_name: String
+
+  def initialize(@flag: String, @arg: String, @out_name: String)
+  end
+end
+
+def server_h_deps() -> Array[String]
+  [
+    "shochu/src/server/server_core.hln",
+    "shochu/src/server/ntstatus.hln",
+    "shochu/src/server/wire.hln",
+    "shochu/src/server/object.hln",
+    "shochu/src/server/handle.hln",
+    "shochu/src/server/event_loop.hln",
+    "shochu/src/server/sync.hln",
+    "shochu/src/server/registry.hln",
+    "shochu/src/server/process.hln",
+    "shochu/src/server/atom.hln",
+    "shochu/src/server/pipe.hln",
+    "shochu/src/server/iocp.hln",
+    "shochu/src/server/mapping.hln",
+    "shochu/src/server/job.hln",
+    "shochu/src/server/token.hln",
+    "shochu/src/server/winstation.hln",
+    "shochu/src/server/file_lock.hln",
+    "shochu/src/server/mailslot.hln",
+    "shochu/src/server/dispatch.hln",
+    "shochu/src/server/cli.hln"
+  ]
+end
+
+def wayland_h_deps() -> Array[String]
+  [
+    "shochu/src/vk_vendor_quirks.hln",
+    "shochu/src/wayland/wire_core.hln",
+    "shochu/src/wayland/xkb_core.hln",
+    "shochu/src/wayland/display_config_core.hln",
+    "shochu/src/wayland/wire.hln",
+    "shochu/src/wayland/protocol.hln",
+    "shochu/src/wayland/display.hln",
+    "shochu/src/wayland/display_config.hln",
+    "shochu/src/wayland/shm.hln",
+    "shochu/src/wayland/window.hln",
+    "shochu/src/wayland/input.hln",
+    "shochu/src/wayland/clipboard.hln",
+    "shochu/src/wayland/pointer_constraints.hln",
+    "shochu/src/wayland/xkb.hln",
+    "shochu/src/wayland/cursor.hln",
+    "shochu/src/wayland/surface_pool.hln",
+    "shochu/src/wayland/vulkan.hln",
+    "shochu/src/wayland/gui_bridge.hln"
+  ]
+end
+
+def audio_h_deps() -> Array[String]
+  [
+    "shochu/src/audio/ringbuf.hln",
+    "shochu/src/audio/wasapi.hln",
+    "shochu/src/audio/pipewire.hln",
+    "shochu/src/audio/alsa.hln",
+    "shochu/src/audio/unixlib.hln"
+  ]
+end
+
+def audio_so_deps() -> Array[String]
+  [
+    "shochu/src/audio/ringbuf.hln",
+    "shochu/src/audio/wasapi.hln",
+    "shochu/src/audio/pipewire.hln",
+    "shochu/src/audio/alsa.hln"
+  ]
+end
+
+def ntdll_core_deps() -> Array[String]
+  [
+    "shochu/src/vk_vendor_quirks.hln",
+    "shochu/src/ntdll/audio_thunks.hln",
+    "shochu/src/ntdll/cpu_topology.hln",
+    "shochu/src/ntdll/cpu_topology_core.hln",
+    "shochu/src/ntdll/crt_win32_thunks.hln",
+    "shochu/src/ntdll/crypto_hash.hln",
+    "shochu/src/ntdll/desktop_thunks.hln",
+    "shochu/src/ntdll/dinput8_thunks.hln",
+    "shochu/src/ntdll/dll_dispatch.hln",
+    "shochu/src/ntdll/dll_domain.hln",
+    "shochu/src/ntdll/dxgi_crt_thunks.hln",
+    "shochu/src/ntdll/engines/generic.hln",
+    "shochu/src/ntdll/engines/registry.hln",
+    "shochu/src/ntdll/engines/sdl_love.hln",
+    "shochu/src/ntdll/engines/ue4.hln",
+    "shochu/src/ntdll/engines/ue5.hln",
+    "shochu/src/ntdll/engines/unity.hln",
+    "shochu/src/ntdll/exec.hln",
+    "shochu/src/ntdll/game_fixes.hln",
+    "shochu/src/ntdll/games/g2379780_balatro.hln",
+    "shochu/src/ntdll/games/g2784470_9kings.hln",
+    "shochu/src/ntdll/games/g374320_ds3.hln",
+    "shochu/src/ntdll/games/g548430_drg.hln",
+    "shochu/src/ntdll/games/g739630_phasmophobia.hln",
+    "shochu/src/ntdll/games/registry.hln",
+    "shochu/src/ntdll/games/types.hln",
+    "shochu/src/ntdll/gl_thunks.hln",
+    "shochu/src/ntdll/gui_thunks.hln",
+    "shochu/src/ntdll/host/display_probe.hln",
+    "shochu/src/ntdll/host/window_icon.hln",
+    "shochu/src/ntdll/host/x11_types.hln",
+    "shochu/src/ntdll/kernel_rpc_thunks.hln",
+    "shochu/src/ntdll/kuser_shared_data.hln",
+    "shochu/src/ntdll/loader.hln",
+    "shochu/src/ntdll/msvcp_win32_thunks.hln",
+    "shochu/src/ntdll/net_input_thunks.hln",
+    "shochu/src/ntdll/nt_util.hln",
+    "shochu/src/ntdll/os_thunks.hln",
+    "shochu/src/ntdll/path.hln",
+    "shochu/src/ntdll/path_core.hln",
+    "shochu/src/ntdll/pe.hln",
+    "shochu/src/ntdll/pe_core.hln",
+    "shochu/src/ntdll/proc_thunks.hln",
+    "shochu/src/ntdll/reg_thunks.hln",
+    "shochu/src/ntdll/rpc_client.hln",
+    "shochu/src/ntdll/rt_hooks.hln",
+    "shochu/src/ntdll/seh.hln",
+    "shochu/src/ntdll/seh_core.hln",
+    "shochu/src/ntdll/steam_bridge.hln",
+    "shochu/src/ntdll/syscall.hln",
+    "shochu/src/ntdll/teb.hln",
+    "shochu/src/ntdll/ucrt/fs_stdio_time.hln",
+    "shochu/src/ntdll/ucrt/math_conv.hln",
+    "shochu/src/ntdll/ucrt/ue5_win32.hln",
+    "shochu/src/ntdll/ucrt_sys_thunks.hln",
+    "shochu/src/ntdll/unix_bridge.hln",
+    "shochu/src/ntdll/user32/cursor.hln",
+    "shochu/src/ntdll/user32/lifecycle.hln",
+    "shochu/src/ntdll/user32/msg_queue.hln",
+    "shochu/src/ntdll/user32/types.hln",
+    "shochu/src/ntdll/user32/wl_types.hln",
+    "shochu/src/ntdll/virtual.hln",
+    "shochu/src/ntdll/vk_thunks.hln",
+    "shochu/src/ntdll/vm_core.hln",
+    "shochu/src/ntdll/win32_base_thunks.hln",
+    "shochu/src/ntdll/win32_deep_thunks.hln",
+    "shochu/src/ntdll/win32_legacy_crt_thunks.hln",
+    "shochu/src/ntdll/win32_user_io_thunks.hln",
+    "shochu/src/ntdll/wow64.hln"
+  ]
+end
+
+def winapi_h_deps() -> Array[String]
+  [
+    "shochu/src/tools/winapi/types.hln",
+    "shochu/src/tools/winapi/parser.hln",
+    "shochu/src/tools/winapi/checker.hln",
+    "shochu/src/tools/winapi/testgen.hln",
+    "shochu/src/tools/winapi/cli.hln"
+  ]
+end
+
+def unicode_h_deps() -> Array[String]
+  [
+    "shochu/src/tools/unicode/ucd.hln",
+    "shochu/src/tools/unicode/nls_compiler.hln"
+  ]
+end
+
+def idl_h_deps() -> Array[String]
+  [
+    "shochu/src/tools/idl/ast.hln",
+    "shochu/src/tools/idl/lexer.hln",
+    "shochu/src/tools/idl/parser.hln",
+    "shochu/src/tools/idl/header_gen.hln",
+    "shochu/src/tools/idl/guid_gen.hln",
+    "shochu/src/tools/idl/typelib.hln"
+  ]
+end
+
+def dump_h_deps() -> Array[String]
+  [
+    "shochu/src/tools/dump/dump_util.hln",
+    "shochu/src/tools/dump/pe_dump.hln",
+    "shochu/src/tools/dump/coff_dump.hln",
+    "shochu/src/tools/dump/ne_le_dump.hln",
+    "shochu/src/tools/dump/res_dump.hln",
+    "shochu/src/tools/dump/lnk_dump.hln",
+    "shochu/src/tools/dump/emf_dump.hln",
+    "shochu/src/tools/dump/pdb_dump.hln",
+    "shochu/src/tools/dump/minidump.hln",
+    "shochu/src/tools/dump/dump_core.hln"
+  ]
+end
+
+def rc_h_deps() -> Array[String]
+  [
+    "shochu/src/tools/rc/ast.hln",
+    "shochu/src/tools/rc/lexer.hln",
+    "shochu/src/tools/rc/preproc.hln",
+    "shochu/src/tools/rc/parser.hln",
+    "shochu/src/tools/rc/res_writer.hln"
+  ]
+end
+
+def collect_host_tools() -> Array[HostToolSpec]
+  out = Array[HostToolSpec].new()
+  out.push(HostToolSpec.new("shochu", "shochu/src/cli/main.hln", ["shochu/src/cli/core.hln"]))
+  out.push(HostToolSpec.new("shochu-install", "shochu/src/install/main.hln", ["shochu/src/install/core.hln"]))
+  out.push(HostToolSpec.new("shochu-proto", "shochu/src/server/protocol.hln", ["shochu/src/server/protocol_core.hln"]))
+  out.push(HostToolSpec.new("shochu-triple", "shochu/src/tools/target_triple.hln", ["shochu/src/tools/target_triple_core.hln"]))
+  out.push(HostToolSpec.new("shochuserver", "shochu/src/server/main.hln", server_h_deps()))
+  out.push(HostToolSpec.new("shochu-wayland", "shochu/src/wayland/main.hln", wayland_h_deps()))
+  out.push(HostToolSpec.new("shochu-audio", "shochu/src/audio/main.hln", audio_h_deps()))
+  out.push(HostToolSpec.new("shochu-xftmpl", "shochu/src/tools/xftmpl.hln", ["shochu/src/tools/xftmpl_core.hln"]))
+  out.push(HostToolSpec.new("shochupath", "shochu/src/tools/shochupath.hln", ["shochu/src/tools/shochupath_core.hln"]))
+  out.push(HostToolSpec.new("shochuboot", "shochu/src/tools/shochuboot.hln", ["shochu/src/tools/shochuboot_core.hln"]))
+  out.push(HostToolSpec.new("shochu-sfnt2fon", "shochu/src/tools/sfnt2fon.hln", ["shochu/src/tools/sfnt2fon_core.hln"]))
+  out.push(HostToolSpec.new("shochu-specgen", "shochu/src/tools/specgen.hln", ["shochu/src/tools/specgen_core.hln"]))
+  out.push(HostToolSpec.new("shochu-dev", "shochu/src/tools/devutils.hln", ["shochu/src/tools/devutils_core.hln"]))
+  out.push(HostToolSpec.new("shochu-makedep", "shochu/src/tools/makedep/main.hln", ["shochu/src/tools/makedep/core.hln"]))
+  out.push(HostToolSpec.new("shochu-ci", "shochu/src/tools/ci/main.hln", ["shochu/src/tools/ci/pipeline.hln"]))
+  out.push(HostToolSpec.new("shochu-gcc", "shochu/src/tools/gcc/main.hln", ["shochu/src/tools/gcc/core.hln"]))
+  out.push(HostToolSpec.new("shochu-maker", "shochu/src/tools/maker/main.hln", ["shochu/src/tools/maker/core.hln"]))
+  out.push(HostToolSpec.new("shochu-build", "shochu/src/tools/wbuild/main.hln", ["shochu/src/tools/wbuild/core.hln"]))
+  out.push(HostToolSpec.new("shochu-mc", "shochu/src/tools/mc/main.hln", ["shochu/src/tools/mc/core.hln"]))
+  out.push(HostToolSpec.new("shochu-dbg", "shochu/src/tools/debug/main.hln", ["shochu/src/tools/debug/core.hln"]))
+  out.push(HostToolSpec.new("shochu-audio-diag", "shochu/src/tools/audio_diag/main.hln", ["shochu/src/ntdll/audio_thunks.hln"]))
+  out.push(HostToolSpec.new("shochu-winapi", "shochu/src/tools/winapi/main.hln", winapi_h_deps()))
+  out.push(HostToolSpec.new("shochu-unicode", "shochu/src/tools/unicode/main.hln", unicode_h_deps()))
+  out.push(HostToolSpec.new("shochu-idl", "shochu/src/tools/idl/main.hln", idl_h_deps()))
+  out.push(HostToolSpec.new("shochu-dump", "shochu/src/tools/dump/main.hln", dump_h_deps()))
+  out.push(HostToolSpec.new("shochu-rc", "shochu/src/tools/rc/main.hln", rc_h_deps()))
+  out
+end
+
+def collect_nls_tables() -> Array[NlsSpec]
+  out = Array[NlsSpec].new()
+  out.push(NlsSpec.new("--emit-casemap", "", "l_intl.nls"))
+  out.push(NlsSpec.new("--emit-codepage", "1252", "c_1252.nls"))
+  out.push(NlsSpec.new("--emit-codepage", "437", "c_437.nls"))
+  out.push(NlsSpec.new("--emit-codepage", "28591", "c_28591.nls"))
+  out.push(NlsSpec.new("--emit-codepage", "65001", "c_65001.nls"))
+  out.push(NlsSpec.new("--emit-norm", "", "normnfd.nls"))
+  out.push(NlsSpec.new("--emit-collation", "", "sortdefault.nls"))
+  out
+end
+
+def collect_non_dll_tests() -> Array[SuiteSpec]
+  out = Array[SuiteSpec].new()
+  out.push(SuiteSpec.new("shochu/src/loader/loader_test.hln", "shochu/src/loader", ["shochu/src/loader/loader_core.hln", "shochu/src/loader/cpu64.hln"]))
+  out.push(SuiteSpec.new("shochu/src/loader/inf_engine_test.hln", "", ["shochu/src/loader/inf_engine.hln", "shochu/src/loader/shochu.inf"]))
+  out.push(SuiteSpec.new("shochu/src/loader/desktop_bundle_test.hln", "", ["shochu/src/loader/desktop_bundle.hln"]))
+  out.push(SuiteSpec.new("shochu/src/preloader/preloader_test.hln", "shochu/src/preloader", ["shochu/src/preloader/elf_util.hln"]))
+  out.push(SuiteSpec.new("shochu/src/cli/cli_test.hln", "", ["shochu/src/cli/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/install/install_test.hln", "", ["shochu/src/install/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/audio/audio_test.hln", "", audio_h_deps()))
+  out.push(SuiteSpec.new("shochu/src/ntdll/audio_thunks_test.hln", "", ["shochu/src/ntdll/audio_thunks.hln"]))
+  out.push(SuiteSpec.new("shochu/src/server/protocol_test.hln", "", ["shochu/src/server/protocol_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/target_triple_test.hln", "", ["shochu/src/tools/target_triple_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/server/server_test.hln", "", server_h_deps()))
+  out.push(SuiteSpec.new("shochu/src/vk_vendor_quirks_test.hln", "shochu/src", ["shochu/src/vk_vendor_quirks.hln"]))
+  wl_deps = wayland_h_deps()
+  wl_deps.push("shochu/src/wayland/unixlib.hln")
+  out.push(SuiteSpec.new("shochu/src/wayland/wayland_test.hln", "shochu/src", wl_deps))
+
+  nt_deps = ntdll_core_deps()
+  nt_deps.push("shochu/src/ntdll/unixlib.hln")
+  nt_srcs = [
+    "shochu/src/ntdll/layer1_test.hln",
+    "shochu/src/ntdll/layer2_test.hln",
+    "shochu/src/ntdll/layer2b_test.hln",
+    "shochu/src/ntdll/layer3_gfx_test.hln",
+    "shochu/src/ntdll/layer3b_test.hln",
+    "shochu/src/ntdll/user32_host_test.hln",
+    "shochu/src/ntdll/games_engines_test.hln",
+    "shochu/src/ntdll/dll_domain_test.hln",
+    "shochu/src/ntdll/win32_legacy_crt_thunks_test.hln",
+    "shochu/src/ntdll/crt_win32_thunks_test.hln",
+    "shochu/src/ntdll/win32_deep_thunks_test.hln",
+    "shochu/src/ntdll/ucrt_sys_thunks_test.hln",
+    "shochu/src/ntdll/msvcp_win32_thunks_test.hln",
+    "shochu/src/ntdll/win32_base_thunks_test.hln",
+    "shochu/src/ntdll/gui_thunks_test.hln",
+    "shochu/src/ntdll/dll_dispatch_loader_wow64_test.hln",
+    "shochu/src/ntdll/contracts_test.hln"
+  ]
+  for s in nt_srcs
+    out.push(SuiteSpec.new(s, "shochu/src", nt_deps))
+  end
+
+  out.push(SuiteSpec.new("shochu/src/tools/xftmpl_test.hln", "", ["shochu/src/tools/xftmpl_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/shochupath_test.hln", "", ["shochu/src/tools/shochupath_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/shochuboot_test.hln", "", ["shochu/src/tools/shochuboot_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/sfnt2fon_test.hln", "", ["shochu/src/tools/sfnt2fon_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/specgen_test.hln", "", ["shochu/src/tools/specgen_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/devutils_test.hln", "", ["shochu/src/tools/devutils_core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/makedep/makedep_test.hln", "", ["shochu/src/tools/makedep/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/ci/ci_test.hln", "", ["shochu/src/tools/ci/pipeline.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/gcc/gcc_test.hln", "", ["shochu/src/tools/gcc/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/maker/maker_test.hln", "", ["shochu/src/tools/maker/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/wbuild/wbuild_test.hln", "", ["shochu/src/tools/wbuild/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/mc/mc_test.hln", "", ["shochu/src/tools/mc/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/debug/debug_test.hln", "", ["shochu/src/tools/debug/core.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/common_test.hln", "", ["shochu/src/tools/common.hln"]))
+  out.push(SuiteSpec.new("shochu/src/tools/winapi/winapi_test.hln", "", winapi_h_deps()))
+  out.push(SuiteSpec.new("shochu/src/tools/unicode/unicode_test.hln", "", unicode_h_deps()))
+  out.push(SuiteSpec.new("shochu/src/tools/idl/idl_test.hln", "", idl_h_deps()))
+  out.push(SuiteSpec.new("shochu/src/tools/dump/dump_test.hln", "", dump_h_deps()))
+  out.push(SuiteSpec.new("shochu/src/tools/rc/rc_test.hln", "", rc_h_deps()))
+  out
+end

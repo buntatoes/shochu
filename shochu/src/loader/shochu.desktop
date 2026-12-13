@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Shochu Windows Program Loader
+Comment=Run Windows executables natively via Shochu
+Exec=shochu start /unix %f
+MimeType=application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;application/x-mswinurl;
+Icon=shochu
+NoDisplay=true
+StartupNotify=true
+Categories=System;Emulator;

@@ -1,0 +1,286 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 buntatoes
+#
+# Shochu CI matrix verifier, cross-target build planner, SHA-256 artifact
+# hasher, GitHub Actions workflow emitter, and Containerfile generator.
+
+import "std/fs" as fs
+import "std/hash/sha256" as sha256
+import "std/result" as result
+import "std/str" as str
+
+const hlc_min_version: String = "0.4.0"
+const tool_version: String = "shochu-ci 0.1.0"
+
+@[repr(U8)]
+enum BuildCategory
+  bc_host_linux = 0
+  bc_linux_multiarch = 1
+  bc_windows_pe_dll = 2
+  bc_darwin_macho = 3
+  bc_unit_tests = 4
+end
+
+def category_label(c: BuildCategory) -> String
+  match c
+  when .bc_host_linux
+    return "host-linux"
+  when .bc_linux_multiarch
+    return "linux-multiarch"
+  when .bc_windows_pe_dll
+    return "windows-pe-dll"
+  when .bc_darwin_macho
+    return "darwin-macho"
+  when .bc_unit_tests
+    return "unit-tests"
+  end
+  "host-linux"
+end
+
+struct MatrixJob
+  id: String
+  category: BuildCategory
+  target_triple: String
+  optimize_mode: String
+  build_cmd: String
+  description: String
+end
+
+struct ReleaseBundleSpec
+  name: String
+  target_triple: String
+  archive_format: String
+  checksum_file: String
+  artifacts: Array[String]
+end
+
+def push_str(out: Array[U8], s: String) -> Void
+  i: Usize = 0
+  while i < s.len
+    out.push(s[i])
+    i += 1
+  end
+end
+
+def ci_matrix() -> Array[MatrixJob]
+  jobs = Array[MatrixJob].new()
+  jobs.push(MatrixJob.new("host-linux-x86_64", BuildCategory.bc_host_linux, "x86_64-linux-gnu", "ReleaseSafe", "./build.sh -Doptimize=ReleaseSafe", "Host Linux x86_64 full Shochu runtime, CLI, and native toolchain"))
+  jobs.push(MatrixJob.new("linux-loader-x86_64", BuildCategory.bc_linux_multiarch, "x86_64-linux-gnu", "ReleaseSafe", "./build.sh -Doptimize=ReleaseSafe -Dmulti-arch=true", "Linux x86_64 loader and freestanding preloader"))
+  jobs.push(MatrixJob.new("linux-loader-i386", BuildCategory.bc_linux_multiarch, "i386-linux-gnu", "ReleaseSafe", "./build.sh -Doptimize=ReleaseSafe -Dmulti-arch=true", "Linux i386 32-bit loader and freestanding preloader"))
+  jobs.push(MatrixJob.new("linux-loader-aarch64", BuildCategory.bc_linux_multiarch, "aarch64-linux-gnu", "ReleaseSafe", "./build.sh -Doptimize=ReleaseSafe -Dmulti-arch=true", "Linux aarch64 loader and freestanding preloader"))
+  jobs.push(MatrixJob.new("pe-dll-x86_64", BuildCategory.bc_windows_pe_dll, "x86_64-windows-gnu", "ReleaseSafe", "./build.sh -Doptimize=ReleaseSafe -Dwith-pe-dlls=true", "Windows x86_64 PE64 system DLL cross-compile suite"))
+  jobs.push(MatrixJob.new("pe-dll-i386", BuildCategory.bc_windows_pe_dll, "i386-windows-gnu", "ReleaseSafe", "./build.sh -Doptimize=ReleaseSafe -Dwith-pe-dlls=true", "Windows i386 PE32 system DLL cross-compile suite"))
+  jobs.push(MatrixJob.new("pe-dll-aarch64", BuildCategory.bc_windows_pe_dll, "aarch64-windows-gnu", "ReleaseSafe", "./build.sh -Doptimize=ReleaseSafe -Dwith-pe-dlls=true", "Windows aarch64 PE64 system DLL cross-compile suite"))
+  jobs.push(MatrixJob.new("darwin-macho-x86_64", BuildCategory.bc_darwin_macho, "x86_64-macos-none", "ReleaseSafe", "hlc -c --freestanding --target x86_64-macos -O2 -o /tmp/preloader_darwin_x64.o shochu/src/loader/preloader_darwin.hln", "Darwin x86_64 Mach-O preloader cross-compilation check"))
+  jobs.push(MatrixJob.new("darwin-macho-aarch64", BuildCategory.bc_darwin_macho, "aarch64-macos-none", "ReleaseSafe", "hlc -c --freestanding --target aarch64-macos -O2 -o /tmp/preloader_darwin_arm64.o shochu/src/loader/preloader_darwin.hln", "Darwin aarch64 Mach-O preloader cross-compilation check"))
+  jobs.push(MatrixJob.new("unit-tests", BuildCategory.bc_unit_tests, "native", "Debug", "./build.sh test", "Full Shochu unit and tool integration test suite"))
+  jobs
+end
+
+def release_bundles() -> Array[ReleaseBundleSpec]
+  x64_arts = Array[String].new()
+  x64_arts.push("bin/shochu")
+  x64_arts.push("bin/shochu64")
+  x64_arts.push("bin/shochu-loader")
+  x64_arts.push("bin/shochu-preloader")
+  x64_arts.push("bin/shochu64-preloader")
+  x64_arts.push("bin/shochu-dbg")
+  x64_arts.push("bin/shochu-ci")
+  x64_arts.push("lib/shochu/x86_64-unix/")
+  x64_arts.push("lib/shochu/i386-unix/")
+  x64_arts.push("lib/shochu/aarch64-unix/")
+  x64_arts.push("lib/shochu/x86_64-windows/")
+  x64_arts.push("lib/shochu/i386-windows/")
+  x64_arts.push("lib/shochu/aarch64-windows/")
+  x64_arts.push("share/shochu/shochu.inf")
+
+  arm64_arts = Array[String].new()
+  arm64_arts.push("bin/shochu")
+  arm64_arts.push("bin/shochu64")
+  arm64_arts.push("bin/shochu-loader")
+  arm64_arts.push("bin/shochu-preloader")
+  arm64_arts.push("lib/shochu/aarch64-unix/")
+  arm64_arts.push("lib/shochu/aarch64-windows/")
+  arm64_arts.push("share/shochu/shochu.inf")
+
+  out = Array[ReleaseBundleSpec].new()
+  out.push(ReleaseBundleSpec.new("shochu-linux-x86_64.tar.zst", "x86_64-linux-gnu", "tar.zst", "SHA256SUMS", x64_arts))
+  out.push(ReleaseBundleSpec.new("shochu-linux-aarch64.tar.zst", "aarch64-linux-gnu", "tar.zst", "SHA256SUMS", arm64_arts))
+  out
+end
+
+def hex_nib(v: U8) -> U8
+  if v < 10
+    return ('0'.to_u8 + v)
+  end
+  ('a'.to_u8 + (v - 10))
+end
+
+def digest_to_hex(d: StaticArray[U8, 32]) -> String
+  out = Array[U8].new()
+  i: Usize = 0
+  while i < 32
+    b = d[i]
+    out.push(hex_nib((b >> 4) & 0x0F))
+    out.push(hex_nib(b & 0x0F))
+    i += 1
+  end
+  out.as_slice.to_string
+end
+
+def sha256_hex_slice(data: Slice[U8]) -> String
+  digest_to_hex(sha256.digest(data))
+end
+
+def sha256_hex_str(s: String) -> String
+  bytes = Array[U8].new()
+  push_str(bytes, s)
+  sha256_hex_slice(bytes.as_slice)
+end
+
+def sha256_file_hex(file_path: String) -> Result[String, String]
+  raw = fs.read_bytes(file_path)?
+  Result[String, String].ok(sha256_hex_slice(raw.as_slice))
+end
+
+def verify_matrix() -> Result[Bool, String]
+  jobs = ci_matrix()
+  bundles = release_bundles()
+
+  has_host = false
+  has_linux_x64 = false
+  has_linux_i386 = false
+  has_linux_arm64 = false
+  has_win_x64 = false
+  has_win_i386 = false
+  has_win_arm64 = false
+  has_mac_x64 = false
+  has_mac_arm64 = false
+  has_tests = false
+
+  i: Usize = 0
+  while i < jobs.len
+    j = jobs[i]
+    if j.id.len == 0 or j.build_cmd.len == 0
+      return Result[Bool, String].err("invalid matrix job")
+    end
+    cat = j.category.to_u8
+    if cat == BuildCategory.bc_host_linux.to_u8 and j.target_triple == "x86_64-linux-gnu"
+      has_host = true
+    elsif cat == BuildCategory.bc_linux_multiarch.to_u8 and j.target_triple == "x86_64-linux-gnu"
+      has_linux_x64 = true
+    elsif cat == BuildCategory.bc_linux_multiarch.to_u8 and j.target_triple == "i386-linux-gnu"
+      has_linux_i386 = true
+    elsif cat == BuildCategory.bc_linux_multiarch.to_u8 and j.target_triple == "aarch64-linux-gnu"
+      has_linux_arm64 = true
+    elsif cat == BuildCategory.bc_windows_pe_dll.to_u8 and j.target_triple == "x86_64-windows-gnu"
+      has_win_x64 = true
+    elsif cat == BuildCategory.bc_windows_pe_dll.to_u8 and j.target_triple == "i386-windows-gnu"
+      has_win_i386 = true
+    elsif cat == BuildCategory.bc_windows_pe_dll.to_u8 and j.target_triple == "aarch64-windows-gnu"
+      has_win_arm64 = true
+    elsif cat == BuildCategory.bc_darwin_macho.to_u8 and j.target_triple == "x86_64-macos-none"
+      has_mac_x64 = true
+    elsif cat == BuildCategory.bc_darwin_macho.to_u8 and j.target_triple == "aarch64-macos-none"
+      has_mac_arm64 = true
+    elsif cat == BuildCategory.bc_unit_tests.to_u8
+      has_tests = true
+    end
+    i += 1
+  end
+
+  all_ok = has_host and has_linux_x64 and has_linux_i386 and has_linux_arm64 and has_win_x64 and has_win_i386 and has_win_arm64 and has_mac_x64 and has_mac_arm64 and has_tests
+  if !all_ok
+    return Result[Bool, String].err("incomplete CI matrix")
+  end
+  if bundles.len == 0
+    return Result[Bool, String].err("missing release bundles")
+  end
+  Result[Bool, String].ok(true)
+end
+
+def format_matrix_summary() -> String
+  jobs = ci_matrix()
+  bundles = release_bundles()
+  out = Array[U8].new()
+
+  push_str(out, "Shochu CI Build & Verification Matrix (H #{hlc_min_version}+)\n")
+  push_str(out, "==================================================\n")
+
+  i: Usize = 0
+  while i < jobs.len
+    j = jobs[i]
+    push_str(out, "- [#{category_label(j.category)}] #{j.id}\n")
+    push_str(out, "    target:   #{j.target_triple} (#{j.optimize_mode})\n")
+    push_str(out, "    command:  #{j.build_cmd}\n")
+    push_str(out, "    purpose:  #{j.description}\n")
+    i += 1
+  end
+
+  push_str(out, "\nRelease Bundle Manifest\n")
+  push_str(out, "-----------------------\n")
+  bi: Usize = 0
+  while bi < bundles.len
+    b = bundles[bi]
+    push_str(out, "- #{b.name} (target=#{b.target_triple}, format=#{b.archive_format}, checksums=#{b.checksum_file})\n")
+    ai: Usize = 0
+    while ai < b.artifacts.len
+      push_str(out, "    * #{b.artifacts[ai]}\n")
+      ai += 1
+    end
+    bi += 1
+  end
+
+  out.as_slice.to_string
+end
+
+def emit_github_actions_yaml() -> String
+  out = Array[U8].new()
+  push_str(out, "# Generated by shochu-ci (H + LLVM/MinGW CI pipeline)\n")
+  push_str(out, "name: Shochu CI\n\n")
+  push_str(out, "on:\n  push:\n    branches: [ main ]\n    tags: [ 'v*' ]\n  pull_request:\n    branches: [ main ]\n\n")
+  push_str(out, "concurrency:\n  group: shochu-ci-${{ github.ref }}\n  cancel-in-progress: true\n\n")
+  push_str(out, "env:\n  H_MIN_VERSION: \"0.4.0\"\n\n")
+  push_str(out, "jobs:\n  host-build-and-test:\n    name: Host Linux x86_64 (ReleaseSafe + tests)\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n")
+  push_str(out, "      - name: Install toolchain and system dependencies\n        run: |\n          sudo apt-get update\n          sudo apt-get install -y --no-install-recommends \\\n            clang lld llvm gcc-multilib gcc-aarch64-linux-gnu \\\n            gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \\\n            libvulkan-dev libwayland-dev wayland-protocols \\\n            libpipewire-0.3-dev libxkbcommon-dev pkg-config zstd\n")
+  push_str(out, "      - name: Build Host Linux x86_64 + Multi-Arch Loaders & PE DLLs\n        run: |\n          ./build.sh -Doptimize=ReleaseSafe -Dmulti-arch=true -Dwith-pe-dlls=true\n")
+  push_str(out, "      - name: Run Unit Test Suite\n        run: ./build.sh test\n")
+  push_str(out, "      - name: Run Native Tool Self-Tests\n        run: |\n          ./out/bin/shochu-dbg --selftest\n          ./out/bin/shochu-ci --selftest\n\n")
+  push_str(out, "  linux-multiarch:\n    name: Linux Multi-Arch (${{ matrix.target }})\n    runs-on: ubuntu-24.04\n    strategy:\n      fail-fast: false\n      matrix:\n        target:\n          - x86_64-linux-gnu\n          - i386-linux-gnu\n          - aarch64-linux-gnu\n    steps:\n      - uses: actions/checkout@v4\n      - name: Cross-Compile Linux Target\n        run: |\n          ./build.sh -Doptimize=ReleaseSafe -Dmulti-arch=true\n\n")
+  push_str(out, "  windows-pe-dlls:\n    name: Windows PE DLLs (${{ matrix.target }})\n    runs-on: ubuntu-24.04\n    strategy:\n      fail-fast: false\n      matrix:\n        target:\n          - x86_64-windows-gnu\n          - i386-windows-gnu\n          - aarch64-windows-gnu\n    steps:\n      - uses: actions/checkout@v4\n      - name: Verify PE DLL Cross-Compilation\n        run: |\n          ./build.sh -Doptimize=ReleaseSafe -Dwith-pe-dlls=true\n\n")
+  push_str(out, "  release-bundle:\n    name: Package Release Bundle & SHA-256 Manifest\n    needs: [ host-build-and-test, linux-multiarch, windows-pe-dlls ]\n    if: startsWith(github.ref, 'refs/tags/v')\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n      - name: Build Release Artifacts\n        run: |\n          ./build.sh -Doptimize=ReleaseSafe -Dmulti-arch=true -Dwith-pe-dlls=true\n      - name: Create Compressed Archive & SHA256SUMS\n        run: |\n          tar --zstd -cf shochu-linux-x86_64.tar.zst -C out .\n          ./out/bin/shochu-ci sha256 shochu-linux-x86_64.tar.zst > SHA256SUMS\n      - uses: actions/upload-artifact@v4\n        with:\n          name: shochu-release-linux-x86_64\n          path: |\n            shochu-linux-x86_64.tar.zst\n            SHA256SUMS\n")
+  out.as_slice.to_string
+end
+
+def emit_containerfile() -> String
+  out = Array[U8].new()
+  push_str(out, "# Generated by shochu-ci — Minimal reproducible Shochu Linux build container\n")
+  push_str(out, "FROM debian:bookworm-slim\n\n")
+  push_str(out, "ARG H_MIN_VERSION=0.4.0\n")
+  push_str(out, "ARG HOST_ARCH=x86_64\n\n")
+  push_str(out, "ENV DEBIAN_FRONTEND=noninteractive\n\n")
+  push_str(out, "RUN apt-get update && apt-get install -y --no-install-recommends \\\n")
+  push_str(out, "        ca-certificates \\\n        curl \\\n        git \\\n        clang \\\n        lld \\\n        llvm \\\n        gcc-multilib \\\n        gcc-aarch64-linux-gnu \\\n        gcc-mingw-w64-x86-64 \\\n        gcc-mingw-w64-i686 \\\n        zstd \\\n        pkg-config \\\n        libvulkan-dev \\\n        libwayland-dev \\\n        wayland-protocols \\\n        libpipewire-0.3-dev \\\n        libxkbcommon-dev \\\n        libdrm-dev \\\n    && rm -rf /var/lib/apt/lists/*\n\n")
+  push_str(out, "WORKDIR /src/shochu\n")
+  push_str(out, "CMD [\"./build.sh\", \"-Doptimize=ReleaseSafe\"]\n")
+  out.as_slice.to_string
+end
+
+def run_selftest() -> Result[Bool, String]
+  _ = verify_matrix()?
+  if sha256_hex_str("") != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    return Result[Bool, String].err("SHA-256 empty vector failed")
+  end
+  if sha256_hex_str("abc") != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    return Result[Bool, String].err("SHA-256 abc vector failed")
+  end
+  wf = emit_github_actions_yaml()
+  if !str.contains(wf, "./build.sh")
+    return Result[Bool, String].err("workflow emit failed")
+  end
+  cf = emit_containerfile()
+  if !str.contains(cf, "libpipewire-0.3-dev")
+    return Result[Bool, String].err("Containerfile emit failed")
+  end
+  Result[Bool, String].ok(true)
+end

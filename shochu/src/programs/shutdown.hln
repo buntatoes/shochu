@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 buntatoes
+#
+# Shochu native Windows PE64 shutdown.exe.
+
+import "win_rt"
+
+@[export("wWinMainCRTStartup")]
+@[callconv("win64")]
+@[nogc]
+def wwin_main_crt_startup() -> Void
+  print_cstr("Shochu shutdown: session power event acknowledged.\r\n")
+  k32_exit_process(0)
+end

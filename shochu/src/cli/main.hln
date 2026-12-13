@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 buntatoes
+#
+# Shochu top-level CLI launcher entrypoint (standalone H).
+# Launches Shochu with the quiet confidence of a raccoon holding a soldering iron.
+
+import "std/env" as env
+import "core"
+
+def main() -> I32
+  args = env.args()
+  cfg_bin = env.get("SHOCHU_BINDIR") ?? "/usr/local/bin"
+  cfg_lib = env.get("SHOCHU_LIBDIR") ?? "/usr/local/lib"
+  run_cli(args, cfg_bin, cfg_lib)
+end

@@ -1,13 +1,13 @@
-# Contributing to Vodka
+# Contributing to Shochu
 
-Thank you for your interest in contributing to **Vodka**! Testing and contributions across diverse Linux `x86_64` hardware — especially **NVIDIA** and **Intel** GPUs/CPUs — are welcome.
+Thank you for your interest in contributing to **Shochu**! Testing and contributions across diverse Linux `x86_64` hardware — especially **NVIDIA** and **Intel** GPUs/CPUs — are welcome.
 
 ## Original Code & Licensing Rules
 
-1. **BSD 3-Clause License**: All contributions to Vodka's H, assembly, build script, and documentation files (`build.sh`, `vodka/`, `docs/`) are licensed under the **BSD 3-Clause License** ([LICENSE](LICENSE)).
-2. **Original Code Only**: Vodka is a 100% standalone codebase built from scratch in H and inline assembly. Implement against public specifications (ELF, Linux syscalls, Wayland XML protocols, Vulkan, Win32/NT ABI behavior) and original tests; do not copy third-party LGPL/GPL C source code.
+1. **BSD 3-Clause License**: All contributions to Shochu's H, assembly, build script, and documentation files (`build.sh`, `shochu/`, `docs/`) are licensed under the **BSD 3-Clause License** ([LICENSE](LICENSE)).
+2. **Original Code Only**: Shochu is a 100% standalone codebase built from scratch in H and inline assembly. Implement against public specifications (ELF, Linux syscalls, Wayland XML protocols, Vulkan, Win32/NT ABI behavior) and original tests; do not copy third-party LGPL/GPL C source code.
 3. **Verify Live Behavior**: New runtime capabilities should include H unit tests and, where applicable, live cross-compiled PE32/PE64 verification tests.
-4. **Trademark**: The **Vodka** name, wordmark, and logo (`assets/vodka-logo.png`) are **All Rights Reserved**.
+4. **Trademark**: The **Shochu** name, wordmark, and logo (`assets/shochu-logo.png`) are **All Rights Reserved**.
 
 ## Development Setup
 
@@ -34,17 +34,17 @@ Current development and validation are performed on an **AMD Ryzen CPU** and **A
 
 ### Reporting Game Issues
 
-If you are reporting an issue with a specific game, please open a GitHub issue on [buntatoes/vodka](https://github.com/buntatoes/vodka/issues) (or [buntatoes/pisco](https://github.com/buntatoes/pisco/issues) when running through Pisco / Steam Play) with:
+If you are reporting an issue with a specific game, please open a GitHub issue on [buntatoes/shochu](https://github.com/buntatoes/shochu/issues) (or [buntatoes/pisco](https://github.com/buntatoes/pisco/issues) when running through Pisco / Steam Play) with:
 - **Game title** (and Steam AppID / launcher, plus any launch options used)
 - **Steps to replicate** the issue
 - **Hardware & OS details** (CPU, GPU + driver/Mesa version, Linux distro, kernel version, display server Wayland vs. X11)
-- **Pisco version** used (and Vodka/Bitters/Tonic version or branch/commit if built from source)
+- **Pisco version** used (and Shochu/Bitters/Tonic version or branch/commit if built from source)
 - **Logs (optional, helpful)** — `PROTON_LOG=1` / `PISCO_LOG=1` and `BITTERS_TRACE=1` output (scrubbed of personal paths or credentials)
 
 ## Pull Request Checklist
 
 - Include SPDX headers (`# SPDX-License-Identifier: BSD-3-Clause` in `.hln` files, `// SPDX-License-Identifier: BSD-3-Clause` in assembly files) on new source files.
-- Keep `vodka-preloader` freestanding (`--no-gc --freestanding`, zero libc, zero dynamic dependencies, and zero ELF relocations).
-- Follow the 3-tier compatibility architecture ([docs/GAME_HOOKS.md](docs/GAME_HOOKS.md)): place universal Win32/NT/WSI fixes in Core, shared engine hooks in `vodka/src/ntdll/engines/`, and title-specific flags or direct `GameHooks` strictly in isolated `vodka/src/ntdll/games/g<appid>_<slug>.hln` modules.
-- Add H unit tests for every new parser, wire codec, kernel primitive, or math helper, and register new modules/tests in `vodka/build/`.
-- Ensure no personal paths, credentials, or local build artifacts (`out/`, `.vodka-cache/`) are included in commits.
+- Keep `shochu-preloader` freestanding (`--no-gc --freestanding`, zero libc, zero dynamic dependencies, and zero ELF relocations).
+- Follow the 3-tier compatibility architecture ([docs/GAME_HOOKS.md](docs/GAME_HOOKS.md)): place universal Win32/NT/WSI fixes in Core, shared engine hooks in `shochu/src/ntdll/engines/`, and title-specific flags or direct `GameHooks` strictly in isolated `shochu/src/ntdll/games/g<appid>_<slug>.hln` modules.
+- Add H unit tests for every new parser, wire codec, kernel primitive, or math helper, and register new modules/tests in `shochu/build/`.
+- Ensure no personal paths, credentials, or local build artifacts (`out/`, `.shochu-cache/`) are included in commits.

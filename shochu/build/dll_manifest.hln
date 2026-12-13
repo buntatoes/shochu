@@ -1,0 +1,1201 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 buntatoes
+#
+# Declarative H manifest of Shochu cross-compiled Windows PE modules,
+# PE64/PE32 verification executables, host tools, and test suites.
+
+@[repr(U8)]
+enum DllTier
+  core = 0
+  gaming = 1
+  full = 2
+end
+
+def includes_tier(selected: DllTier, item: DllTier) -> Bool
+  match selected
+  when .core
+    return item == DllTier.core
+  when .gaming
+    return item == DllTier.core or item == DllTier.gaming
+  when .full
+    return true
+  end
+  true
+end
+
+class DllSpec
+  name: String
+  src: String
+  out_file: String
+  tier: DllTier
+  has_test: Bool
+  deps: Array[String]
+  libs: Array[String]
+
+  def initialize(@name: String, @src: String, @out_file: String, @tier: DllTier, @has_test: Bool, @deps: Array[String], @libs: Array[String])
+  end
+end
+
+class HCoreTestSpec
+  test_src: String
+  deps: Array[String]
+
+  def initialize(@test_src: String, @deps: Array[String])
+  end
+end
+
+class WinExeSpec
+  name: String
+  src: String
+  libs: Array[String]
+
+  def initialize(@name: String, @src: String, @libs: Array[String])
+  end
+end
+
+def add_dll(out: Array[DllSpec], name: String, src: String, out_file: String, tier: DllTier, has_test: Bool, deps: Array[String], libs: Array[String]) -> Void
+  out.push(DllSpec.new(name, src, out_file, tier, has_test, deps, libs))
+end
+
+def crt_core_deps() -> Array[String]
+  ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_core.hln", "shochu/src/dlls/crt/crt_time.hln", "shochu/src/dlls/crt/crt_stdio.hln", "shochu/src/dlls/crt/crt_fmt.hln", "shochu/src/dlls/crt/crt_setjmp.hln", "shochu/src/dlls/crt/crt_core_common.hln"]
+end
+
+def cpp_stl_base_deps() -> Array[String]
+  ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/cpp/stl_sync.hln", "shochu/src/dlls/cpp/stl_locale_num.hln", "shochu/src/dlls/cpp/stl_vfs_irt.hln", "shochu/src/dlls/cpp/stl_exp_base.hln", "shochu/src/dlls/cpp/stl_exp_wide.hln", "shochu/src/dlls/cpp/stl_exp_70plus.hln", "shochu/src/dlls/cpp/stl_exp_80plus.hln", "shochu/src/dlls/cpp/stl_exp_90plus.hln", "shochu/src/dlls/cpp/stl_exp_100plus.hln", "shochu/src/dlls/cpp/stl_exp_thr11.hln", "shochu/src/dlls/cpp/stl_exp_120plus.hln"]
+end
+
+def cpp_stl_managed_deps() -> Array[String]
+  ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/cpp/stl_sync.hln", "shochu/src/dlls/cpp/stl_locale_num.hln", "shochu/src/dlls/cpp/stl_vfs_irt.hln", "shochu/src/dlls/cpp/stl_exp_managed.hln"]
+end
+
+def fwd_util_deps() -> Array[String]
+  ["shochu/src/dlls/forwarders/fwd_util.hln"]
+end
+
+def fwd_csp_deps() -> Array[String]
+  ["shochu/src/dlls/forwarders/fwd_util.hln", "shochu/src/dlls/forwarders/fwd_csp.hln"]
+end
+
+def fwd_com_proxy_deps() -> Array[String]
+  ["shochu/src/dlls/forwarders/fwd_com_proxy.hln"]
+end
+
+def fwd_typelib_deps() -> Array[String]
+  ["shochu/src/dlls/forwarders/fwd_util.hln", "shochu/src/dlls/forwarders/fwd_typelib.hln"]
+end
+
+def fwd_crypto_deps() -> Array[String]
+  ["shochu/src/dlls/forwarders/fwd_util.hln", "shochu/src/dlls/core/sec_crypto.hln"]
+end
+
+def wow64_deps() -> Array[String]
+  ["shochu/src/dlls/wow64/wow64_types.hln", "shochu/src/dlls/core/nt_types.hln"]
+end
+
+def kdrv_deps() -> Array[String]
+  ["shochu/src/dlls/kernel/kdrv_core.hln", "shochu/src/dlls/core/nt_types.hln", "shochu/src/dlls/core/sec_types.hln"]
+end
+
+def drv_common_deps() -> Array[String]
+  ["shochu/src/dlls/drivers/drv_util.hln", "shochu/src/dlls/core/nt_types.hln", "shochu/src/dlls/core/sec_types.hln"]
+end
+
+def drv_crypto_deps() -> Array[String]
+  ["shochu/src/dlls/drivers/drv_util.hln", "shochu/src/dlls/core/nt_types.hln", "shochu/src/dlls/core/sec_types.hln", "shochu/src/dlls/common/hl_crypto.hln", "shochu/src/dlls/core/sec_crypto.hln"]
+end
+
+def drv_hid_deps() -> Array[String]
+  ["shochu/src/dlls/drivers/drv_util.hln", "shochu/src/dlls/core/nt_types.hln", "shochu/src/dlls/core/sec_types.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/drivers/drv_hid_parser.hln"]
+end
+
+def img_core_deps() -> Array[String]
+  ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/core/sec_types.hln", "shochu/src/dlls/imaging/img_math.hln", "shochu/src/dlls/imaging/img_codecs.hln", "shochu/src/dlls/imaging/img_font_color.hln"]
+end
+
+def media_core_deps() -> Array[String]
+  ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/core/sec_types.hln", "shochu/src/dlls/media/media_types.hln", "shochu/src/dlls/media/media_codecs.hln", "shochu/src/dlls/media/media_mf.hln", "shochu/src/dlls/media/media_dshow.hln"]
+end
+
+def com_core_deps() -> Array[String]
+  ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/com/com_abi.hln", "shochu/src/dlls/com/com_storage.hln", "shochu/src/dlls/com/com_oleauto.hln", "shochu/src/dlls/com/com_propsys.hln", "shochu/src/dlls/com/com_rpc_atl.hln", "shochu/src/dlls/com/com_dll_shared.hln"]
+end
+
+def shell_core_deps() -> Array[String]
+  ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/shell/shell_abi.hln", "shochu/src/dlls/shell/shell_folders.hln", "shochu/src/dlls/shell/shell_shlwapi.hln", "shochu/src/dlls/shell/shell_comctl.hln", "shochu/src/dlls/shell/shell_richedit.hln", "shochu/src/dlls/shell/shell_msi_cab.hln", "shochu/src/dlls/shell/shell_setup.hln", "shochu/src/dlls/shell/shell_dbg.hln", "shochu/src/dlls/shell/shell_dll_shared.hln"]
+end
+
+def net_core_deps() -> Array[String]
+  ["shochu/src/dlls/net/net_abi.hln", "shochu/src/dlls/net/net_winsock.hln", "shochu/src/dlls/net/net_iphlp_dns.hln", "shochu/src/dlls/net/net_http.hln", "shochu/src/dlls/net/net_netapi.hln", "shochu/src/dlls/net/net_dll_shared.hln"]
+end
+
+def crypto_core_deps() -> Array[String]
+  ["shochu/src/dlls/crypto/crypto_types.hln", "shochu/src/dlls/crypto/crypto_ec_hkdf.hln", "shochu/src/dlls/crypto/crypto_bcrypt.hln", "shochu/src/dlls/crypto/crypto_pki.hln", "shochu/src/dlls/crypto/crypto_sspi_wmi.hln"]
+end
+
+def winrt_core_deps() -> Array[String]
+  ["shochu/src/dlls/winrt/winrt_types.hln", "shochu/src/dlls/winrt/winrt_runtime.hln", "shochu/src/dlls/winrt/winrt_services.hln"]
+end
+
+def web_core_deps() -> Array[String]
+  ["shochu/src/dlls/web/web_types.hln", "shochu/src/dlls/web/web_xml.hln", "shochu/src/dlls/web/web_msxml_script.hln", "shochu/src/dlls/web/web_inet.hln"]
+end
+
+def ent_core_deps() -> Array[String]
+  ["shochu/src/dlls/enterprise/ent_types.hln", "shochu/src/dlls/enterprise/ent_data.hln", "shochu/src/dlls/enterprise/ent_clr_ads.hln", "shochu/src/dlls/enterprise/ent_devices.hln"]
+end
+
+def ss_core_deps() -> Array[String]
+  ["shochu/src/dlls/sys_services/ss_types.hln", "shochu/src/dlls/sys_services/ss_power_env.hln", "shochu/src/dlls/sys_services/ss_perf_wts.hln", "shochu/src/dlls/sys_services/ss_storage_snmp.hln"]
+end
+
+def c16_core_deps() -> Array[String]
+  ["shochu/src/dlls/compat16/c16_types.hln", "shochu/src/dlls/compat16/c16_mem_sys.hln", "shochu/src/dlls/compat16/c16_gdi_vxd.hln"]
+end
+
+def c16_ctl3dv2_deps() -> Array[String]
+  ["shochu/src/dlls/compat16/c16_types.hln", "shochu/src/dlls/compat16/c16_mem_sys.hln", "shochu/src/dlls/compat16/c16_gdi_vxd.hln", "shochu/src/dlls/compat16/ctl3d_dll16.hln"]
+end
+
+def crt_legacy_old_deps() -> Array[String]
+  ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_legacy_common.hln", "shochu/src/dlls/crt/crt_legacy_old.hln"]
+end
+
+def crt_legacy_7x_deps() -> Array[String]
+  ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_legacy_common.hln", "shochu/src/dlls/crt/crt_legacy_7x.hln"]
+end
+
+def crt_legacy_80_deps() -> Array[String]
+  ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_legacy_common.hln", "shochu/src/dlls/crt/crt_legacy_80plus.hln"]
+end
+
+def crt_legacy_90_deps() -> Array[String]
+  ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_legacy_common.hln", "shochu/src/dlls/crt/crt_legacy_80plus.hln", "shochu/src/dlls/crt/crt_legacy_90plus.hln"]
+end
+
+def crt_legacy_100_deps() -> Array[String]
+  ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_legacy_common.hln", "shochu/src/dlls/crt/crt_legacy_80plus.hln", "shochu/src/dlls/crt/crt_legacy_90plus.hln", "shochu/src/dlls/crt/crt_legacy_100plus.hln"]
+end
+
+def crt_legacy_110_deps() -> Array[String]
+  ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_legacy_common.hln", "shochu/src/dlls/crt/crt_legacy_80plus.hln", "shochu/src/dlls/crt/crt_legacy_90plus.hln", "shochu/src/dlls/crt/crt_legacy_100plus.hln", "shochu/src/dlls/crt/crt_legacy_110plus.hln"]
+end
+
+def append_core_and_gaming_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  loc_0 = ["shochu/src/dlls/core/nt_types.hln", "shochu/src/dlls/core/nt_heap.hln", "shochu/src/dlls/core/nt_sync.hln", "shochu/src/dlls/core/nt_fiber.hln", "shochu/src/dlls/core/nt_sys.hln", "shochu/src/dlls/core/nt_win32.hln"]
+  loc_1 = ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxgi_d3d11_core.hln"]
+  loc_2 = ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/xinput_core.hln"]
+  add_dll(out, "ntdll", "shochu/src/dlls/ntdll.hln", "ntdll.dll", DllTier.core, true, ["shochu/src/dlls/core/nt_types.hln", "shochu/src/dlls/core/nt_heap.hln", "shochu/src/dlls/core/nt_sync.hln", "shochu/src/dlls/core/nt_fiber.hln", "shochu/src/dlls/core/nt_sys.hln"], no_strs)
+  add_dll(out, "kernelbase", "shochu/src/dlls/kernelbase.hln", "kernelbase.dll", DllTier.core, true, loc_0, no_strs)
+  add_dll(out, "kernel32", "shochu/src/dlls/kernel32.hln", "kernel32.dll", DllTier.core, true, loc_0, no_strs)
+  add_dll(out, "advapi32", "shochu/src/dlls/advapi32.hln", "advapi32.dll", DllTier.core, true, ["shochu/src/dlls/core/sec_types.hln", "shochu/src/dlls/core/sec_sid.hln", "shochu/src/dlls/core/sec_token.hln", "shochu/src/dlls/core/sec_reg.hln", "shochu/src/dlls/core/sec_scm.hln", "shochu/src/dlls/core/sec_crypto.hln", "shochu/src/dlls/core/sec_etw.hln", "shochu/src/dlls/core/sec_lsa.hln"], no_strs)
+  add_dll(out, "sechost", "shochu/src/dlls/sechost.hln", "sechost.dll", DllTier.core, true, ["shochu/src/dlls/core/sec_types.hln", "shochu/src/dlls/core/sec_sid.hln", "shochu/src/dlls/core/sec_token.hln", "shochu/src/dlls/core/sec_scm.hln", "shochu/src/dlls/core/sec_crypto.hln", "shochu/src/dlls/core/sec_etw.hln", "shochu/src/dlls/core/sec_lsa.hln"], no_strs)
+  add_dll(out, "msvcrt", "shochu/src/dlls/msvcrt.hln", "msvcrt.dll", DllTier.core, true, crt_core_deps(), no_strs)
+  add_dll(out, "ucrtbase", "shochu/src/dlls/ucrtbase.hln", "ucrtbase.dll", DllTier.core, true, crt_core_deps(), no_strs)
+  add_dll(out, "vcruntime140", "shochu/src/dlls/vcruntime140.hln", "vcruntime140.dll", DllTier.core, true, no_strs, no_strs)
+  add_dll(out, "vcruntime140_1", "shochu/src/dlls/vcruntime140.hln", "vcruntime140_1.dll", DllTier.core, false, no_strs, no_strs)
+  add_dll(out, "msvcp140", "shochu/src/dlls/msvcp140.hln", "msvcp140.dll", DllTier.core, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "version", "shochu/src/dlls/version.hln", "version.dll", DllTier.core, true, no_strs, no_strs)
+  add_dll(out, "gdi32", "shochu/src/dlls/gdi32.hln", "gdi32.dll", DllTier.core, true, ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_gdi.hln"], no_strs)
+  add_dll(out, "user32", "shochu/src/dlls/user32.hln", "user32.dll", DllTier.core, true, ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_gdi.hln", "shochu/src/dlls/win/win_wm.hln"], no_strs)
+  add_dll(out, "bcrypt", "shochu/src/dlls/bcrypt.hln", "bcrypt.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "crypt32", "shochu/src/dlls/crypt32.hln", "crypt32.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "ole32", "shochu/src/dlls/ole32.hln", "ole32.dll", DllTier.core, true, com_core_deps(), no_strs)
+  add_dll(out, "combase", "shochu/src/dlls/combase.hln", "combase.dll", DllTier.core, true, com_core_deps(), no_strs)
+  add_dll(out, "rpcrt4", "shochu/src/dlls/rpcrt4.hln", "rpcrt4.dll", DllTier.core, true, com_core_deps(), no_strs)
+  add_dll(out, "shell32", "shochu/src/dlls/shell32.hln", "shell32.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "shlwapi", "shochu/src/dlls/shlwapi.hln", "shlwapi.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "psapi", "shochu/src/dlls/psapi.hln", "psapi.dll", DllTier.core, true, no_strs, no_strs)
+  add_dll(out, "ws2_32", "shochu/src/dlls/ws2_32.hln", "ws2_32.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "iphlpapi", "shochu/src/dlls/iphlpapi.hln", "iphlpapi.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "setupapi", "shochu/src/dlls/setupapi.hln", "setupapi.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "winhttp", "shochu/src/dlls/winhttp.hln", "winhttp.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "vulkan-1", "shochu/src/dlls/vulkan1.hln", "vulkan-1.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "dxgi", "shochu/src/dlls/dxgi.hln", "dxgi.dll", DllTier.gaming, true, loc_1, no_strs)
+  add_dll(out, "d3d11", "shochu/src/dlls/d3d11.hln", "d3d11.dll", DllTier.gaming, true, loc_1, no_strs)
+  add_dll(out, "d3d12", "shochu/src/dlls/d3d12.hln", "d3d12.dll", DllTier.gaming, true, ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxbc_core.hln", "shochu/src/dlls/gfx/dxbc_compiler.hln", "shochu/src/dlls/gfx/d3d12_core.hln"], no_strs)
+  add_dll(out, "opengl32", "shochu/src/dlls/opengl32.hln", "opengl32.dll", DllTier.gaming, true, ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/gl/gl_state.hln", "shochu/src/dlls/gl/gl_ext.hln"], no_strs)
+  add_dll(out, "d3dcompiler_47", "shochu/src/dlls/d3dcompiler_47.hln", "d3dcompiler_47.dll", DllTier.gaming, true, ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxbc_core.hln", "shochu/src/dlls/gfx/dxbc_compiler.hln"], no_strs)
+  add_dll(out, "winmm", "shochu/src/dlls/winmm.hln", "winmm.dll", DllTier.gaming, true, ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/winmm_core.hln"], no_strs)
+  add_dll(out, "mmdevapi", "shochu/src/dlls/mmdevapi.hln", "mmdevapi.dll", DllTier.gaming, true, ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/mmdev_core.hln"], no_strs)
+  add_dll(out, "dsound", "shochu/src/dlls/dsound.hln", "dsound.dll", DllTier.gaming, true, ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/dmo_core.hln", "shochu/src/dlls/audio_input/dsound_core.hln"], no_strs)
+  add_dll(out, "xaudio2_9", "shochu/src/dlls/xaudio2_9.hln", "xaudio2_9.dll", DllTier.gaming, true, ["shochu/src/dlls/xaudio/xaudio_core.hln", "shochu/src/dlls/xaudio/xapofx_com.hln", "shochu/src/dlls/xaudio/xaudio2_com.hln", "shochu/src/dlls/xaudio/xaudio_pump.hln"], ["kernel32", "ole32"])
+  add_dll(out, "dinput8", "shochu/src/dlls/dinput8.hln", "dinput8.dll", DllTier.gaming, true, ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/dinput_core.hln"], no_strs)
+  add_dll(out, "xinput1_4", "shochu/src/dlls/xinput1_4.hln", "xinput1_4.dll", DllTier.gaming, true, loc_2, no_strs)
+  add_dll(out, "xinput1_3", "shochu/src/dlls/xinput1_4.hln", "xinput1_3.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "xinput1_2", "shochu/src/dlls/xinput1_4.hln", "xinput1_2.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "xinput1_1", "shochu/src/dlls/xinput1_4.hln", "xinput1_1.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "xinput9_1_0", "shochu/src/dlls/xinput1_4.hln", "xinput9_1_0.dll", DllTier.gaming, false, loc_2, no_strs)
+end
+
+def append_forwarder_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  loc_0 = ["shochu/src/dlls/cpp/stl_sync.hln", "shochu/src/dlls/forwarders/msvcp_app_sync.hln"]
+  loc_1 = ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln"]
+  add_dll(out, "apisetschema", "shochu/src/dlls/forwarders/apisetschema.hln", "apisetschema.dll", DllTier.core, true, fwd_util_deps(), no_strs)
+  add_dll(out, "lz32", "shochu/src/dlls/forwarders/lz32.hln", "lz32.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "normaliz", "shochu/src/dlls/forwarders/normaliz.hln", "normaliz.dll", DllTier.core, true, fwd_util_deps(), no_strs)
+  add_dll(out, "shfolder", "shochu/src/dlls/forwarders/shfolder.hln", "shfolder.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "security", "shochu/src/dlls/forwarders/security.hln", "security.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "wmi", "shochu/src/dlls/forwarders/wmi.hln", "wmi.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "cryptdll", "shochu/src/dlls/forwarders/cryptdll.hln", "cryptdll.dll", DllTier.full, true, fwd_crypto_deps(), no_strs)
+  add_dll(out, "mscat32", "shochu/src/dlls/forwarders/mscat32.hln", "mscat32.dll", DllTier.full, true, fwd_crypto_deps(), no_strs)
+  add_dll(out, "mssip32", "shochu/src/dlls/forwarders/mssip32.hln", "mssip32.dll", DllTier.full, true, fwd_crypto_deps(), no_strs)
+  add_dll(out, "softpub", "shochu/src/dlls/forwarders/softpub.hln", "softpub.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "initpki", "shochu/src/dlls/forwarders/initpki.hln", "initpki.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "rsabase", "shochu/src/dlls/forwarders/rsabase.hln", "rsabase.dll", DllTier.full, true, fwd_crypto_deps(), no_strs)
+  add_dll(out, "gpkcsp", "shochu/src/dlls/forwarders/gpkcsp.hln", "gpkcsp.dll", DllTier.full, true, fwd_csp_deps(), no_strs)
+  add_dll(out, "sccbase", "shochu/src/dlls/forwarders/sccbase.hln", "sccbase.dll", DllTier.full, true, fwd_csp_deps(), no_strs)
+  add_dll(out, "slbcsp", "shochu/src/dlls/forwarders/slbcsp.hln", "slbcsp.dll", DllTier.full, true, fwd_csp_deps(), no_strs)
+  add_dll(out, "sfc", "shochu/src/dlls/forwarders/sfc.hln", "sfc.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "srclient", "shochu/src/dlls/forwarders/srclient.hln", "srclient.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "profapi", "shochu/src/dlls/forwarders/profapi.hln", "profapi.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "samlib", "shochu/src/dlls/forwarders/samlib.hln", "samlib.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "regapi", "shochu/src/dlls/forwarders/regapi.hln", "regapi.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "feclient", "shochu/src/dlls/forwarders/feclient.hln", "feclient.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "winbio", "shochu/src/dlls/forwarders/winbio.hln", "winbio.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "sas", "shochu/src/dlls/forwarders/sas.hln", "sas.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "msdelta", "shochu/src/dlls/forwarders/msdelta.hln", "msdelta.dll", DllTier.full, true, fwd_crypto_deps(), no_strs)
+  add_dll(out, "esent", "shochu/src/dlls/forwarders/esent.hln", "esent.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "icmp", "shochu/src/dlls/forwarders/icmp.hln", "icmp.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "dhcpcsvc6", "shochu/src/dlls/forwarders/dhcpcsvc6.hln", "dhcpcsvc6.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "srvcli", "shochu/src/dlls/forwarders/srvcli.hln", "srvcli.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "svrapi", "shochu/src/dlls/forwarders/svrapi.hln", "svrapi.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "wlanui", "shochu/src/dlls/forwarders/wlanui.hln", "wlanui.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "bthprops", "shochu/src/dlls/forwarders/bthprops.hln", "bthprops.cpl", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "irprops", "shochu/src/dlls/forwarders/irprops.hln", "irprops.cpl", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "d3d12core", "shochu/src/dlls/forwarders/d3d12core.hln", "d3d12core.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "d3d8thk", "shochu/src/dlls/forwarders/d3d8thk.hln", "d3d8thk.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "d3dim", "shochu/src/dlls/forwarders/d3dim.hln", "d3dim.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "d3dim700", "shochu/src/dlls/forwarders/d3dim700.hln", "d3dim700.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "vga", "shochu/src/dlls/forwarders/vga.hln", "vga.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "nvcuda", "shochu/src/dlls/forwarders/nvcuda.hln", "nvcuda.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "audioses", "shochu/src/dlls/forwarders/audioses.hln", "audioses.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "ksuser", "shochu/src/dlls/forwarders/ksuser.hln", "ksuser.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "ksproxy", "shochu/src/dlls/forwarders/ksproxy.hln", "ksproxy.ax", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "drmclien", "shochu/src/dlls/forwarders/drmclien.hln", "drmclien.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "wmasf", "shochu/src/dlls/forwarders/wmasf.hln", "wmasf.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "strmdll", "shochu/src/dlls/forwarders/strmdll.hln", "strmdll.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "dplay", "shochu/src/dlls/forwarders/dplay.hln", "dplay.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "dpnaddr", "shochu/src/dlls/forwarders/dpnaddr.hln", "dpnaddr.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "dpnlobby", "shochu/src/dlls/forwarders/dpnlobby.hln", "dpnlobby.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "usp10", "shochu/src/dlls/forwarders/usp10.hln", "usp10.dll", DllTier.core, true, fwd_util_deps(), no_strs)
+  add_dll(out, "msls31", "shochu/src/dlls/forwarders/msls31.hln", "msls31.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "mferror", "shochu/src/dlls/forwarders/mferror.hln", "mferror.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "comcat", "shochu/src/dlls/forwarders/comcat.hln", "comcat.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "iprop", "shochu/src/dlls/forwarders/iprop.hln", "iprop.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "olethk32", "shochu/src/dlls/forwarders/olethk32.hln", "olethk32.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "itircl", "shochu/src/dlls/forwarders/itircl.hln", "itircl.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "photometadatahandler", "shochu/src/dlls/forwarders/photometadatahandler.hln", "photometadatahandler.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "mapistub", "shochu/src/dlls/forwarders/mapistub.hln", "mapistub.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "adsldpc", "shochu/src/dlls/forwarders/adsldpc.hln", "adsldpc.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "odbcbcp", "shochu/src/dlls/forwarders/odbcbcp.hln", "odbcbcp.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "odbccu32", "shochu/src/dlls/forwarders/odbccu32.hln", "odbccu32.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "winsqlite3", "shochu/src/dlls/forwarders/winsqlite3.hln", "winsqlite3.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "icu", "shochu/src/dlls/forwarders/icu.hln", "icu.dll", DllTier.core, true, fwd_util_deps(), no_strs)
+  add_dll(out, "mscorwks", "shochu/src/dlls/forwarders/mscorwks.hln", "mscorwks.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "msvcp120_app", "shochu/src/dlls/forwarders/msvcp120_app.hln", "msvcp120_app.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "msvcp_win", "shochu/src/dlls/forwarders/msvcp_win.hln", "msvcp_win.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "msvcr120_app", "shochu/src/dlls/forwarders/msvcr120_app.hln", "msvcr120_app.dll", DllTier.gaming, true, loc_1, no_strs)
+  add_dll(out, "msvcrt40", "shochu/src/dlls/forwarders/msvcrt40.hln", "msvcrt40.dll", DllTier.full, true, loc_1, no_strs)
+  add_dll(out, "vcomp90", "shochu/src/dlls/forwarders/vcomp90.hln", "vcomp90.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "msports", "shochu/src/dlls/forwarders/msports.hln", "msports.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "npptools", "shochu/src/dlls/forwarders/npptools.hln", "npptools.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "pwrshplugin", "shochu/src/dlls/forwarders/pwrshplugin.hln", "pwrshplugin.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "resutils", "shochu/src/dlls/forwarders/resutils.hln", "resutils.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "scarddlg", "shochu/src/dlls/forwarders/scarddlg.hln", "scarddlg.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "utildll", "shochu/src/dlls/forwarders/utildll.hln", "utildll.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "wdscore", "shochu/src/dlls/forwarders/wdscore.hln", "wdscore.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "wuaueng", "shochu/src/dlls/forwarders/wuaueng.hln", "wuaueng.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "xpsprint", "shochu/src/dlls/forwarders/xpsprint.hln", "xpsprint.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "xpssvcs", "shochu/src/dlls/forwarders/xpssvcs.hln", "xpssvcs.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "msimsg", "shochu/src/dlls/forwarders/msimsg.hln", "msimsg.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "tzres", "shochu/src/dlls/forwarders/tzres.hln", "tzres.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "twain_32", "shochu/src/dlls/forwarders/twain_32.hln", "twain_32.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "unicows", "shochu/src/dlls/forwarders/unicows.hln", "unicows.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "wow32", "shochu/src/dlls/forwarders/wow32.hln", "wow32.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "mf3216", "shochu/src/dlls/forwarders/mf3216.hln", "mf3216.dll", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "comm_drv16", "shochu/src/dlls/forwarders/comm_drv16.hln", "comm.drv16", DllTier.full, true, fwd_util_deps(), no_strs)
+  add_dll(out, "imm_dll16", "shochu/src/dlls/forwarders/imm_dll16.hln", "imm.dll16", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "ole2conv_dll16", "shochu/src/dlls/forwarders/ole2conv_dll16.hln", "ole2conv.dll16", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "ole2prox_dll16", "shochu/src/dlls/forwarders/ole2prox_dll16.hln", "ole2prox.dll16", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "ole2thk_dll16", "shochu/src/dlls/forwarders/ole2thk_dll16.hln", "ole2thk.dll16", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "rasapi16_dll16", "shochu/src/dlls/forwarders/rasapi16_dll16.hln", "rasapi16.dll16", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "ia2comproxy", "shochu/src/dlls/forwarders/ia2comproxy.hln", "ia2comproxy.dll", DllTier.full, true, fwd_com_proxy_deps(), no_strs)
+  add_dll(out, "ieproxy", "shochu/src/dlls/forwarders/ieproxy.hln", "ieproxy.dll", DllTier.full, true, fwd_com_proxy_deps(), no_strs)
+  add_dll(out, "msctfp", "shochu/src/dlls/forwarders/msctfp.hln", "msctfp.dll", DllTier.full, true, fwd_com_proxy_deps(), no_strs)
+  add_dll(out, "qmgrprxy", "shochu/src/dlls/forwarders/qmgrprxy.hln", "qmgrprxy.dll", DllTier.full, true, fwd_com_proxy_deps(), no_strs)
+  add_dll(out, "stdole2_tlb", "shochu/src/dlls/forwarders/stdole2_tlb.hln", "stdole2.tlb", DllTier.full, true, fwd_typelib_deps(), no_strs)
+  add_dll(out, "stdole32_tlb", "shochu/src/dlls/forwarders/stdole32_tlb.hln", "stdole32.tlb", DllTier.full, true, fwd_typelib_deps(), no_strs)
+  add_dll(out, "activeds_tlb", "shochu/src/dlls/forwarders/activeds_tlb.hln", "activeds.tlb", DllTier.full, true, fwd_typelib_deps(), no_strs)
+  add_dll(out, "mshtml_tlb", "shochu/src/dlls/forwarders/mshtml_tlb.hln", "mshtml.tlb", DllTier.full, true, fwd_typelib_deps(), no_strs)
+  add_dll(out, "shdoclc", "shochu/src/dlls/forwarders/shdoclc.hln", "shdoclc.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "light_msstyles", "shochu/src/dlls/forwarders/light_msstyles.hln", "light.msstyles", DllTier.full, true, fwd_util_deps(), no_strs)
+end
+
+def append_kernel_and_driver_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  add_dll(out, "wow64", "shochu/src/dlls/wow64/wow64.hln", "wow64.dll", DllTier.core, true, wow64_deps(), no_strs)
+  add_dll(out, "wow64cpu", "shochu/src/dlls/wow64/wow64cpu.hln", "wow64cpu.dll", DllTier.core, true, wow64_deps(), no_strs)
+  add_dll(out, "wow64win", "shochu/src/dlls/wow64/wow64win.hln", "wow64win.dll", DllTier.core, true, wow64_deps(), no_strs)
+  add_dll(out, "ntoskrnl", "shochu/src/dlls/kernel/ntoskrnl.hln", "ntoskrnl.exe", DllTier.core, true, kdrv_deps(), no_strs)
+  add_dll(out, "hal", "shochu/src/dlls/kernel/hal.hln", "hal.dll", DllTier.core, true, kdrv_deps(), no_strs)
+  add_dll(out, "fltmgr_sys", "shochu/src/dlls/drivers/fltmgr_sys.hln", "fltmgr.sys", DllTier.core, true, drv_common_deps(), no_strs)
+  add_dll(out, "mountmgr_sys", "shochu/src/dlls/drivers/mountmgr_sys.hln", "mountmgr.sys", DllTier.core, true, drv_common_deps(), no_strs)
+  add_dll(out, "wmilib_sys", "shochu/src/dlls/drivers/wmilib_sys.hln", "wmilib.sys", DllTier.full, true, drv_common_deps(), no_strs)
+  add_dll(out, "scsiport_sys", "shochu/src/dlls/drivers/scsiport_sys.hln", "scsiport.sys", DllTier.full, true, drv_common_deps(), no_strs)
+  add_dll(out, "usbd_sys", "shochu/src/dlls/drivers/usbd_sys.hln", "usbd.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+  add_dll(out, "http_sys", "shochu/src/dlls/drivers/http_sys.hln", "http.sys", DllTier.full, true, drv_common_deps(), no_strs)
+  add_dll(out, "cng_sys", "shochu/src/dlls/drivers/cng_sys.hln", "cng.sys", DllTier.core, true, drv_crypto_deps(), no_strs)
+  add_dll(out, "ksecdd_sys", "shochu/src/dlls/drivers/ksecdd_sys.hln", "ksecdd.sys", DllTier.core, true, drv_crypto_deps(), no_strs)
+  add_dll(out, "ndis_sys", "shochu/src/dlls/drivers/ndis_sys.hln", "ndis.sys", DllTier.core, true, drv_common_deps(), no_strs)
+  add_dll(out, "netio_sys", "shochu/src/dlls/drivers/netio_sys.hln", "netio.sys", DllTier.core, true, drv_common_deps(), no_strs)
+  add_dll(out, "nsiproxy_sys", "shochu/src/dlls/drivers/nsiproxy_sys.hln", "nsiproxy.sys", DllTier.core, true, drv_common_deps(), no_strs)
+  add_dll(out, "tdi_sys", "shochu/src/dlls/drivers/tdi_sys.hln", "tdi.sys", DllTier.full, true, drv_common_deps(), no_strs)
+  add_dll(out, "hidparse_sys", "shochu/src/dlls/drivers/hidparse_sys.hln", "hidparse.sys", DllTier.gaming, true, drv_hid_deps(), no_strs)
+  add_dll(out, "hidclass_sys", "shochu/src/dlls/drivers/hidclass_sys.hln", "hidclass.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+  add_dll(out, "mouhid_sys", "shochu/src/dlls/drivers/mouhid_sys.hln", "mouhid.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+  add_dll(out, "shochubus_sys", "shochu/src/dlls/drivers/shochubus_sys.hln", "shochubus.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+  add_dll(out, "shochuhid_sys", "shochu/src/dlls/drivers/shochuhid_sys.hln", "shochuhid.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+  add_dll(out, "shochuusb_sys", "shochu/src/dlls/drivers/shochuusb_sys.hln", "shochuusb.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+  add_dll(out, "shochubth_sys", "shochu/src/dlls/drivers/shochubth_sys.hln", "shochubth.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+  add_dll(out, "shochuxinput_sys", "shochu/src/dlls/drivers/shochuxinput_sys.hln", "shochuxinput.sys", DllTier.gaming, true, drv_common_deps(), no_strs)
+end
+
+def append_crt_cpp_concrt_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  loc_0 = ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/cpp/stl_sync.hln", "shochu/src/dlls/cpp/stl_locale_num.hln"]
+  add_dll(out, "crtdll", "shochu/src/dlls/crt/crtdll.hln", "crtdll.dll", DllTier.full, true, crt_legacy_old_deps(), no_strs)
+  add_dll(out, "msvcrt20", "shochu/src/dlls/crt/msvcrt20.hln", "msvcrt20.dll", DllTier.full, true, crt_legacy_old_deps(), no_strs)
+  add_dll(out, "msvcrtd", "shochu/src/dlls/crt/msvcrtd.hln", "msvcrtd.dll", DllTier.full, true, ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_legacy_common.hln"], no_strs)
+  add_dll(out, "msvcr70", "shochu/src/dlls/crt/msvcr70.hln", "msvcr70.dll", DllTier.full, true, crt_legacy_7x_deps(), no_strs)
+  add_dll(out, "msvcr71", "shochu/src/dlls/crt/msvcr71.hln", "msvcr71.dll", DllTier.gaming, true, crt_legacy_7x_deps(), no_strs)
+  add_dll(out, "msvcr80", "shochu/src/dlls/crt/msvcr80.hln", "msvcr80.dll", DllTier.gaming, true, crt_legacy_80_deps(), no_strs)
+  add_dll(out, "msvcr90", "shochu/src/dlls/crt/msvcr90.hln", "msvcr90.dll", DllTier.gaming, true, crt_legacy_90_deps(), no_strs)
+  add_dll(out, "msvcr100", "shochu/src/dlls/crt/msvcr100.hln", "msvcr100.dll", DllTier.gaming, true, crt_legacy_100_deps(), no_strs)
+  add_dll(out, "msvcr110", "shochu/src/dlls/crt/msvcr110.hln", "msvcr110.dll", DllTier.gaming, true, crt_legacy_110_deps(), no_strs)
+  add_dll(out, "msvcr120", "shochu/src/dlls/crt/msvcr120.hln", "msvcr120.dll", DllTier.gaming, true, crt_legacy_110_deps(), no_strs)
+  add_dll(out, "msvcp60", "shochu/src/dlls/cpp/msvcp60.hln", "msvcp60.dll", DllTier.full, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp70", "shochu/src/dlls/cpp/msvcp70.hln", "msvcp70.dll", DllTier.full, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp71", "shochu/src/dlls/cpp/msvcp71.hln", "msvcp71.dll", DllTier.gaming, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp80", "shochu/src/dlls/cpp/msvcp80.hln", "msvcp80.dll", DllTier.gaming, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp90", "shochu/src/dlls/cpp/msvcp90.hln", "msvcp90.dll", DllTier.gaming, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp100", "shochu/src/dlls/cpp/msvcp100.hln", "msvcp100.dll", DllTier.gaming, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp110", "shochu/src/dlls/cpp/msvcp110.hln", "msvcp110.dll", DllTier.gaming, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp120", "shochu/src/dlls/cpp/msvcp120.hln", "msvcp120.dll", DllTier.gaming, true, cpp_stl_base_deps(), no_strs)
+  add_dll(out, "msvcp140_1", "shochu/src/dlls/cpp/msvcp140_1.hln", "msvcp140_1.dll", DllTier.core, true, loc_0, no_strs)
+  add_dll(out, "msvcp140_2", "shochu/src/dlls/cpp/msvcp140_2.hln", "msvcp140_2.dll", DllTier.core, true, ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/cpp/stl_smf.hln"], no_strs)
+  add_dll(out, "msvcp140_atomic_wait", "shochu/src/dlls/cpp/msvcp140_atomic_wait.hln", "msvcp140_atomic_wait.dll", DllTier.core, true, ["shochu/src/dlls/cpp/stl_sync.hln"], no_strs)
+  add_dll(out, "msvcp140_codecvt_ids", "shochu/src/dlls/cpp/msvcp140_codecvt_ids.hln", "msvcp140_codecvt_ids.dll", DllTier.core, true, loc_0, no_strs)
+  add_dll(out, "msvcirt", "shochu/src/dlls/cpp/msvcirt.hln", "msvcirt.dll", DllTier.full, true, ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/cpp/stl_sync.hln", "shochu/src/dlls/cpp/stl_locale_num.hln", "shochu/src/dlls/cpp/stl_vfs_irt.hln"], no_strs)
+  add_dll(out, "msvcm80", "shochu/src/dlls/cpp/msvcm80.hln", "msvcm80.dll", DllTier.full, true, cpp_stl_managed_deps(), no_strs)
+  add_dll(out, "msvcm90", "shochu/src/dlls/cpp/msvcm90.hln", "msvcm90.dll", DllTier.full, true, cpp_stl_managed_deps(), no_strs)
+  add_dll(out, "concrt140", "shochu/src/dlls/concrt/concrt140.hln", "concrt140.dll", DllTier.core, true, no_strs, no_strs)
+  add_dll(out, "vcomp", "shochu/src/dlls/concrt/vcomp.hln", "vcomp.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "vcomp100", "shochu/src/dlls/concrt/vcomp100.hln", "vcomp100.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "vcomp110", "shochu/src/dlls/concrt/vcomp110.hln", "vcomp110.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "vcomp120", "shochu/src/dlls/concrt/vcomp120.hln", "vcomp120.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "vcomp140", "shochu/src/dlls/concrt/vcomp140.hln", "vcomp140.dll", DllTier.gaming, true, no_strs, no_strs)
+end
+
+def append_graphics_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  loc_0 = ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxgi_d3d11_core.hln", "shochu/src/dlls/gfx/d3d9_legacy_core.hln"]
+  loc_1 = ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxgi_d3d11_core.hln", "shochu/src/dlls/gfx/dxbc_core.hln", "shochu/src/dlls/gfx/dxbc_compiler.hln"]
+  loc_2 = ["shochu/src/dlls/gfx/gfx_pool.hln"]
+  loc_3 = ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxbc_core.hln", "shochu/src/dlls/gfx/dxbc_compiler.hln"]
+  loc_4 = ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/d3dx/d3dx_math.hln", "shochu/src/dlls/d3dx/d3dx_gfx.hln"]
+  add_dll(out, "shochud3d", "shochu/src/dlls/gfx/shochud3d.hln", "shochud3d.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "d3d10", "shochu/src/dlls/gfx/d3d10.hln", "d3d10.dll", DllTier.gaming, true, loc_1, no_strs)
+  add_dll(out, "d3d10_1", "shochu/src/dlls/gfx/d3d10_1.hln", "d3d10_1.dll", DllTier.gaming, true, loc_1, no_strs)
+  add_dll(out, "d3d10core", "shochu/src/dlls/gfx/d3d10core.hln", "d3d10core.dll", DllTier.gaming, true, ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxgi_d3d11_core.hln"], no_strs)
+  add_dll(out, "d3d9", "shochu/src/dlls/gfx/d3d9.hln", "d3d9.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "d3d8", "shochu/src/dlls/gfx/d3d8.hln", "d3d8.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "ddraw", "shochu/src/dlls/gfx/ddraw.hln", "ddraw.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "ddrawex", "shochu/src/dlls/gfx/ddrawex.hln", "ddrawex.dll", DllTier.full, true, loc_0, no_strs)
+  add_dll(out, "d3drm", "shochu/src/dlls/gfx/d3drm.hln", "d3drm.dll", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "d3dxof", "shochu/src/dlls/gfx/d3dxof.hln", "d3dxof.dll", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "dcomp", "shochu/src/dlls/gfx/dcomp.hln", "dcomp.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "dxva2", "shochu/src/dlls/gfx/dxva2.hln", "dxva2.dll", DllTier.gaming, true, loc_2, no_strs)
+  add_dll(out, "evr", "shochu/src/dlls/gfx/evr.hln", "evr.dll", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "d3dcompiler_33", "shochu/src/dlls/gfx/d3dcompiler_33.hln", "d3dcompiler_33.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_34", "shochu/src/dlls/gfx/d3dcompiler_34.hln", "d3dcompiler_34.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_35", "shochu/src/dlls/gfx/d3dcompiler_35.hln", "d3dcompiler_35.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_36", "shochu/src/dlls/gfx/d3dcompiler_36.hln", "d3dcompiler_36.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_37", "shochu/src/dlls/gfx/d3dcompiler_37.hln", "d3dcompiler_37.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_38", "shochu/src/dlls/gfx/d3dcompiler_38.hln", "d3dcompiler_38.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_39", "shochu/src/dlls/gfx/d3dcompiler_39.hln", "d3dcompiler_39.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_40", "shochu/src/dlls/gfx/d3dcompiler_40.hln", "d3dcompiler_40.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_41", "shochu/src/dlls/gfx/d3dcompiler_41.hln", "d3dcompiler_41.dll", DllTier.full, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_42", "shochu/src/dlls/gfx/d3dcompiler_42.hln", "d3dcompiler_42.dll", DllTier.gaming, false, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_43", "shochu/src/dlls/gfx/d3dcompiler_43.hln", "d3dcompiler_43.dll", DllTier.gaming, true, loc_3, no_strs)
+  add_dll(out, "d3dcompiler_46", "shochu/src/dlls/gfx/d3dcompiler_46.hln", "d3dcompiler_46.dll", DllTier.gaming, false, loc_3, no_strs)
+  add_dll(out, "d3dx9_24", "shochu/src/dlls/d3dx/d3dx9_24.hln", "d3dx9_24.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_25", "shochu/src/dlls/d3dx/d3dx9_25.hln", "d3dx9_25.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_26", "shochu/src/dlls/d3dx/d3dx9_26.hln", "d3dx9_26.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_27", "shochu/src/dlls/d3dx/d3dx9_27.hln", "d3dx9_27.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_28", "shochu/src/dlls/d3dx/d3dx9_28.hln", "d3dx9_28.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_29", "shochu/src/dlls/d3dx/d3dx9_29.hln", "d3dx9_29.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_30", "shochu/src/dlls/d3dx/d3dx9_30.hln", "d3dx9_30.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_31", "shochu/src/dlls/d3dx/d3dx9_31.hln", "d3dx9_31.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_32", "shochu/src/dlls/d3dx/d3dx9_32.hln", "d3dx9_32.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_33", "shochu/src/dlls/d3dx/d3dx9_33.hln", "d3dx9_33.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_34", "shochu/src/dlls/d3dx/d3dx9_34.hln", "d3dx9_34.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_35", "shochu/src/dlls/d3dx/d3dx9_35.hln", "d3dx9_35.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_36", "shochu/src/dlls/d3dx/d3dx9_36.hln", "d3dx9_36.dll", DllTier.gaming, true, loc_4, no_strs)
+  add_dll(out, "d3dx9_37", "shochu/src/dlls/d3dx/d3dx9_37.hln", "d3dx9_37.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_38", "shochu/src/dlls/d3dx/d3dx9_38.hln", "d3dx9_38.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_39", "shochu/src/dlls/d3dx/d3dx9_39.hln", "d3dx9_39.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_40", "shochu/src/dlls/d3dx/d3dx9_40.hln", "d3dx9_40.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_41", "shochu/src/dlls/d3dx/d3dx9_41.hln", "d3dx9_41.dll", DllTier.gaming, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_42", "shochu/src/dlls/d3dx/d3dx9_42.hln", "d3dx9_42.dll", DllTier.gaming, false, loc_4, no_strs)
+  add_dll(out, "d3dx9_43", "shochu/src/dlls/d3dx/d3dx9_43.hln", "d3dx9_43.dll", DllTier.gaming, true, loc_4, no_strs)
+  add_dll(out, "d3dx10_33", "shochu/src/dlls/d3dx/d3dx10_33.hln", "d3dx10_33.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_34", "shochu/src/dlls/d3dx/d3dx10_34.hln", "d3dx10_34.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_35", "shochu/src/dlls/d3dx/d3dx10_35.hln", "d3dx10_35.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_36", "shochu/src/dlls/d3dx/d3dx10_36.hln", "d3dx10_36.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_37", "shochu/src/dlls/d3dx/d3dx10_37.hln", "d3dx10_37.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_38", "shochu/src/dlls/d3dx/d3dx10_38.hln", "d3dx10_38.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_39", "shochu/src/dlls/d3dx/d3dx10_39.hln", "d3dx10_39.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_40", "shochu/src/dlls/d3dx/d3dx10_40.hln", "d3dx10_40.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_41", "shochu/src/dlls/d3dx/d3dx10_41.hln", "d3dx10_41.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_42", "shochu/src/dlls/d3dx/d3dx10_42.hln", "d3dx10_42.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "d3dx10_43", "shochu/src/dlls/d3dx/d3dx10_43.hln", "d3dx10_43.dll", DllTier.gaming, true, loc_4, no_strs)
+  add_dll(out, "d3dx11_42", "shochu/src/dlls/d3dx/d3dx11_42.hln", "d3dx11_42.dll", DllTier.gaming, false, loc_4, no_strs)
+  add_dll(out, "d3dx11_43", "shochu/src/dlls/d3dx/d3dx11_43.hln", "d3dx11_43.dll", DllTier.gaming, true, loc_4, no_strs)
+  add_dll(out, "glu32", "shochu/src/dlls/gl/glu32.hln", "glu32.dll", DllTier.gaming, true, ["shochu/src/dlls/common/hl_math.hln"], no_strs)
+  add_dll(out, "opencl", "shochu/src/dlls/gl/opencl.hln", "opencl.dll", DllTier.gaming, true, no_strs, no_strs)
+  add_dll(out, "d2d1", "shochu/src/dlls/imaging/d2d1.hln", "d2d1.dll", DllTier.core, true, img_core_deps(), no_strs)
+  add_dll(out, "dwrite", "shochu/src/dlls/imaging/dwrite.hln", "dwrite.dll", DllTier.core, true, img_core_deps(), no_strs)
+  add_dll(out, "windowscodecs", "shochu/src/dlls/imaging/windowscodecs.hln", "windowscodecs.dll", DllTier.core, true, img_core_deps(), no_strs)
+  add_dll(out, "windowscodecsext", "shochu/src/dlls/imaging/windowscodecsext.hln", "windowscodecsext.dll", DllTier.full, true, img_core_deps(), no_strs)
+  add_dll(out, "gdiplus", "shochu/src/dlls/imaging/gdiplus.hln", "gdiplus.dll", DllTier.core, true, img_core_deps(), no_strs)
+  add_dll(out, "mscms", "shochu/src/dlls/imaging/mscms.hln", "mscms.dll", DllTier.full, true, img_core_deps(), no_strs)
+end
+
+def append_win_audio_media_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  loc_0 = ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_gdi.hln", "shochu/src/dlls/win/win_wm.hln"]
+  loc_1 = ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_spool.hln"]
+  loc_2 = ["shochu/src/dlls/win/win_types.hln"]
+  loc_3 = ["shochu/src/dlls/xaudio/xaudio_core.hln", "shochu/src/dlls/xaudio/xapofx_com.hln", "shochu/src/dlls/xaudio/xaudio2_com.hln", "shochu/src/dlls/xaudio/xaudio_pump.hln"]
+  loc_4 = ["shochu/src/dlls/xaudio/xaudio_core.hln"]
+  loc_5 = ["shochu/src/dlls/xaudio/xaudio_core.hln", "shochu/src/dlls/xaudio/xapofx_com.hln"]
+  loc_6 = ["shochu/src/dlls/xaudio/xaudio_core.hln", "shochu/src/dlls/xaudio/xapofx_com.hln", "shochu/src/dlls/xaudio/xact_com.hln"]
+  loc_7 = ["shochu/src/dlls/audio_input/avrt_ctapi_core.hln"]
+  loc_8 = ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/dmo_core.hln", "shochu/src/dlls/audio_input/dsound_core.hln", "shochu/src/dlls/audio_input/dmusic_core.hln"]
+  loc_9 = ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/dmo_core.hln"]
+  loc_10 = ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/codecs_core.hln"]
+  loc_11 = ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/winmm_core.hln"]
+  loc_12 = ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/hid_tablet_core.hln"]
+  add_dll(out, "win32u", "shochu/src/dlls/win/win32u.hln", "win32u.dll", DllTier.core, true, loc_0, no_strs)
+  add_dll(out, "imm32", "shochu/src/dlls/win/imm32.hln", "imm32.dll", DllTier.core, true, ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_imm.hln"], no_strs)
+  add_dll(out, "uxtheme", "shochu/src/dlls/win/uxtheme.hln", "uxtheme.dll", DllTier.core, true, ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_gdi.hln", "shochu/src/dlls/win/win_uxtheme.hln"], no_strs)
+  add_dll(out, "dwmapi", "shochu/src/dlls/win/dwmapi.hln", "dwmapi.dll", DllTier.core, true, ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_gdi.hln", "shochu/src/dlls/win/win_wm.hln", "shochu/src/dlls/win/win_dwm.hln"], no_strs)
+  add_dll(out, "msimg32", "shochu/src/dlls/win/msimg32.hln", "msimg32.dll", DllTier.core, true, ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_gdi.hln"], no_strs)
+  add_dll(out, "winspool_drv", "shochu/src/dlls/win/winspool_drv.hln", "winspool.drv", DllTier.core, true, loc_1, no_strs)
+  add_dll(out, "localspl", "shochu/src/dlls/win/localspl.hln", "localspl.dll", DllTier.full, true, loc_1, no_strs)
+  add_dll(out, "localui", "shochu/src/dlls/win/localui.hln", "localui.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "spoolss", "shochu/src/dlls/win/spoolss.hln", "spoolss.dll", DllTier.full, true, loc_1, no_strs)
+  add_dll(out, "printui", "shochu/src/dlls/win/printui.hln", "printui.dll", DllTier.full, true, loc_1, no_strs)
+  add_dll(out, "sane_ds", "shochu/src/dlls/win/sane_ds.hln", "sane.ds", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "gphoto2_ds", "shochu/src/dlls/win/gphoto2_ds.hln", "gphoto2.ds", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "shochux11_drv", "shochu/src/dlls/win/shochux11_drv.hln", "shochux11.drv", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "shochuandroid_drv", "shochu/src/dlls/win/shochuandroid_drv.hln", "shochuandroid.drv", DllTier.full, true, loc_0, no_strs)
+  add_dll(out, "shochups_drv", "shochu/src/dlls/win/shochups_drv.hln", "shochups.drv", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "shochuoss_drv", "shochu/src/dlls/win/shochuoss_drv.hln", "shochuoss.drv", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "xaudio2_0", "shochu/src/dlls/xaudio/xaudio2_0.hln", "xaudio2_0.dll", DllTier.full, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_1", "shochu/src/dlls/xaudio/xaudio2_1.hln", "xaudio2_1.dll", DllTier.full, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_2", "shochu/src/dlls/xaudio/xaudio2_2.hln", "xaudio2_2.dll", DllTier.full, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_3", "shochu/src/dlls/xaudio/xaudio2_3.hln", "xaudio2_3.dll", DllTier.full, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_4", "shochu/src/dlls/xaudio/xaudio2_4.hln", "xaudio2_4.dll", DllTier.full, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_5", "shochu/src/dlls/xaudio/xaudio2_5.hln", "xaudio2_5.dll", DllTier.full, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_6", "shochu/src/dlls/xaudio/xaudio2_6.hln", "xaudio2_6.dll", DllTier.gaming, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_7", "shochu/src/dlls/xaudio/xaudio2_7.hln", "xaudio2_7.dll", DllTier.gaming, true, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "xaudio2_8", "shochu/src/dlls/xaudio/xaudio2_8.hln", "xaudio2_8.dll", DllTier.gaming, false, loc_3, ["kernel32", "ole32"])
+  add_dll(out, "x3daudio1_0", "shochu/src/dlls/xaudio/x3daudio1_0.hln", "x3daudio1_0.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "x3daudio1_1", "shochu/src/dlls/xaudio/x3daudio1_1.hln", "x3daudio1_1.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "x3daudio1_2", "shochu/src/dlls/xaudio/x3daudio1_2.hln", "x3daudio1_2.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "x3daudio1_3", "shochu/src/dlls/xaudio/x3daudio1_3.hln", "x3daudio1_3.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "x3daudio1_4", "shochu/src/dlls/xaudio/x3daudio1_4.hln", "x3daudio1_4.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "x3daudio1_5", "shochu/src/dlls/xaudio/x3daudio1_5.hln", "x3daudio1_5.dll", DllTier.full, false, loc_4, no_strs)
+  add_dll(out, "x3daudio1_6", "shochu/src/dlls/xaudio/x3daudio1_6.hln", "x3daudio1_6.dll", DllTier.gaming, false, loc_4, no_strs)
+  add_dll(out, "x3daudio1_7", "shochu/src/dlls/xaudio/x3daudio1_7.hln", "x3daudio1_7.dll", DllTier.gaming, true, loc_4, no_strs)
+  add_dll(out, "xapofx1_1", "shochu/src/dlls/xaudio/xapofx1_1.hln", "xapofx1_1.dll", DllTier.full, false, loc_5, no_strs)
+  add_dll(out, "xapofx1_2", "shochu/src/dlls/xaudio/xapofx1_2.hln", "xapofx1_2.dll", DllTier.full, false, loc_5, no_strs)
+  add_dll(out, "xapofx1_3", "shochu/src/dlls/xaudio/xapofx1_3.hln", "xapofx1_3.dll", DllTier.full, false, loc_5, no_strs)
+  add_dll(out, "xapofx1_4", "shochu/src/dlls/xaudio/xapofx1_4.hln", "xapofx1_4.dll", DllTier.full, false, loc_5, no_strs)
+  add_dll(out, "xapofx1_5", "shochu/src/dlls/xaudio/xapofx1_5.hln", "xapofx1_5.dll", DllTier.gaming, true, loc_5, no_strs)
+  add_dll(out, "xactengine2_0", "shochu/src/dlls/xaudio/xactengine2_0.hln", "xactengine2_0.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine2_4", "shochu/src/dlls/xaudio/xactengine2_4.hln", "xactengine2_4.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine2_7", "shochu/src/dlls/xaudio/xactengine2_7.hln", "xactengine2_7.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine2_9", "shochu/src/dlls/xaudio/xactengine2_9.hln", "xactengine2_9.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_0", "shochu/src/dlls/xaudio/xactengine3_0.hln", "xactengine3_0.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_1", "shochu/src/dlls/xaudio/xactengine3_1.hln", "xactengine3_1.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_2", "shochu/src/dlls/xaudio/xactengine3_2.hln", "xactengine3_2.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_3", "shochu/src/dlls/xaudio/xactengine3_3.hln", "xactengine3_3.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_4", "shochu/src/dlls/xaudio/xactengine3_4.hln", "xactengine3_4.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_5", "shochu/src/dlls/xaudio/xactengine3_5.hln", "xactengine3_5.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_6", "shochu/src/dlls/xaudio/xactengine3_6.hln", "xactengine3_6.dll", DllTier.full, false, loc_6, no_strs)
+  add_dll(out, "xactengine3_7", "shochu/src/dlls/xaudio/xactengine3_7.hln", "xactengine3_7.dll", DllTier.gaming, true, loc_6, no_strs)
+  add_dll(out, "avrt", "shochu/src/dlls/audio_input/avrt.hln", "avrt.dll", DllTier.gaming, true, loc_7, no_strs)
+  add_dll(out, "ctapi32", "shochu/src/dlls/audio_input/ctapi32.hln", "ctapi32.dll", DllTier.full, true, loc_7, no_strs)
+  add_dll(out, "dmband", "shochu/src/dlls/audio_input/dmband.hln", "dmband.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "dmcompos", "shochu/src/dlls/audio_input/dmcompos.hln", "dmcompos.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "dmime", "shochu/src/dlls/audio_input/dmime.hln", "dmime.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "dmloader", "shochu/src/dlls/audio_input/dmloader.hln", "dmloader.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "dmscript", "shochu/src/dlls/audio_input/dmscript.hln", "dmscript.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "dmstyle", "shochu/src/dlls/audio_input/dmstyle.hln", "dmstyle.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "dmsynth", "shochu/src/dlls/audio_input/dmsynth.hln", "dmsynth.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "dmusic", "shochu/src/dlls/audio_input/dmusic.hln", "dmusic.dll", DllTier.full, true, loc_8, no_strs)
+  add_dll(out, "dsdmo", "shochu/src/dlls/audio_input/dsdmo.hln", "dsdmo.dll", DllTier.full, false, loc_9, no_strs)
+  add_dll(out, "dswave", "shochu/src/dlls/audio_input/dswave.hln", "dswave.dll", DllTier.full, false, loc_8, no_strs)
+  add_dll(out, "imaadp32_acm", "shochu/src/dlls/audio_input/imaadp32_acm.hln", "imaadp32.acm", DllTier.full, false, loc_10, no_strs)
+  add_dll(out, "l3codeca_acm", "shochu/src/dlls/audio_input/l3codeca_acm.hln", "l3codeca.acm", DllTier.full, false, loc_10, no_strs)
+  add_dll(out, "mciavi32", "shochu/src/dlls/audio_input/mciavi32.hln", "mciavi32.dll", DllTier.full, false, loc_11, no_strs)
+  add_dll(out, "mcicda", "shochu/src/dlls/audio_input/mcicda.hln", "mcicda.dll", DllTier.full, false, loc_11, no_strs)
+  add_dll(out, "mciqtz32", "shochu/src/dlls/audio_input/mciqtz32.hln", "mciqtz32.dll", DllTier.full, false, loc_11, no_strs)
+  add_dll(out, "mciseq", "shochu/src/dlls/audio_input/mciseq.hln", "mciseq.dll", DllTier.full, false, loc_11, no_strs)
+  add_dll(out, "mciwave", "shochu/src/dlls/audio_input/mciwave.hln", "mciwave.dll", DllTier.full, false, loc_11, no_strs)
+  add_dll(out, "midimap", "shochu/src/dlls/audio_input/midimap.hln", "midimap.dll", DllTier.full, false, loc_11, no_strs)
+  add_dll(out, "mp3dmod", "shochu/src/dlls/audio_input/mp3dmod.hln", "mp3dmod.dll", DllTier.full, false, loc_9, no_strs)
+  add_dll(out, "msacm32", "shochu/src/dlls/audio_input/msacm32.hln", "msacm32.dll", DllTier.gaming, true, loc_10, no_strs)
+  add_dll(out, "msacm32_drv", "shochu/src/dlls/audio_input/msacm32_drv.hln", "msacm32.drv", DllTier.gaming, false, loc_10, no_strs)
+  add_dll(out, "msadp32_acm", "shochu/src/dlls/audio_input/msadp32_acm.hln", "msadp32.acm", DllTier.full, false, loc_10, no_strs)
+  add_dll(out, "msdmo", "shochu/src/dlls/audio_input/msdmo.hln", "msdmo.dll", DllTier.gaming, true, loc_9, no_strs)
+  add_dll(out, "msg711_acm", "shochu/src/dlls/audio_input/msg711_acm.hln", "msg711.acm", DllTier.full, false, loc_10, no_strs)
+  add_dll(out, "msgsm32_acm", "shochu/src/dlls/audio_input/msgsm32_acm.hln", "msgsm32.acm", DllTier.full, false, loc_10, no_strs)
+  add_dll(out, "dinput", "shochu/src/dlls/audio_input/dinput.hln", "dinput.dll", DllTier.gaming, true, ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/dinput_core.hln"], no_strs)
+  add_dll(out, "xinputuap", "shochu/src/dlls/audio_input/xinputuap.hln", "xinputuap.dll", DllTier.gaming, false, ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/xinput_core.hln"], no_strs)
+  add_dll(out, "hid", "shochu/src/dlls/audio_input/hid.hln", "hid.dll", DllTier.gaming, true, loc_12, no_strs)
+  add_dll(out, "wintab32", "shochu/src/dlls/audio_input/wintab32.hln", "wintab32.dll", DllTier.full, true, loc_12, no_strs)
+  add_dll(out, "inkobj", "shochu/src/dlls/audio_input/inkobj.hln", "inkobj.dll", DllTier.full, false, loc_12, no_strs)
+  add_dll(out, "sti", "shochu/src/dlls/audio_input/sti.hln", "sti.dll", DllTier.full, false, loc_12, no_strs)
+  add_dll(out, "joy_cpl", "shochu/src/dlls/audio_input/joy_cpl.hln", "joy.cpl", DllTier.full, false, ["shochu/src/dlls/audio_input/ai_pool.hln"], no_strs)
+  add_dll(out, "quartz", "shochu/src/dlls/media/quartz.hln", "quartz.dll", DllTier.gaming, true, media_core_deps(), no_strs)
+  add_dll(out, "qcap", "shochu/src/dlls/media/qcap.hln", "qcap.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "qedit", "shochu/src/dlls/media/qedit.hln", "qedit.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "qasf", "shochu/src/dlls/media/qasf.hln", "qasf.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "qdvd", "shochu/src/dlls/media/qdvd.hln", "qdvd.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "amstream", "shochu/src/dlls/media/amstream.hln", "amstream.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "devenum", "shochu/src/dlls/media/devenum.hln", "devenum.dll", DllTier.gaming, true, media_core_deps(), no_strs)
+  add_dll(out, "avifil32", "shochu/src/dlls/media/avifil32.hln", "avifil32.dll", DllTier.full, true, media_core_deps(), no_strs)
+  add_dll(out, "msvfw32", "shochu/src/dlls/media/msvfw32.hln", "msvfw32.dll", DllTier.full, true, media_core_deps(), no_strs)
+  add_dll(out, "avicap32", "shochu/src/dlls/media/avicap32.hln", "avicap32.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "iccvid", "shochu/src/dlls/media/iccvid.hln", "iccvid.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "msrle32", "shochu/src/dlls/media/msrle32.hln", "msrle32.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "msvidc32", "shochu/src/dlls/media/msvidc32.hln", "msvidc32.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "mf", "shochu/src/dlls/media/mf.hln", "mf.dll", DllTier.gaming, true, media_core_deps(), no_strs)
+  add_dll(out, "mfplat", "shochu/src/dlls/media/mfplat.hln", "mfplat.dll", DllTier.gaming, true, media_core_deps(), no_strs)
+  add_dll(out, "mfreadwrite", "shochu/src/dlls/media/mfreadwrite.hln", "mfreadwrite.dll", DllTier.gaming, true, media_core_deps(), no_strs)
+  add_dll(out, "mfmediaengine", "shochu/src/dlls/media/mfmediaengine.hln", "mfmediaengine.dll", DllTier.gaming, false, media_core_deps(), no_strs)
+  add_dll(out, "mfsrcsnk", "shochu/src/dlls/media/mfsrcsnk.hln", "mfsrcsnk.dll", DllTier.gaming, false, media_core_deps(), no_strs)
+  add_dll(out, "msauddecmft", "shochu/src/dlls/media/msauddecmft.hln", "msauddecmft.dll", DllTier.gaming, false, media_core_deps(), no_strs)
+  add_dll(out, "msmpeg2vdec", "shochu/src/dlls/media/msmpeg2vdec.hln", "msmpeg2vdec.dll", DllTier.gaming, false, media_core_deps(), no_strs)
+  add_dll(out, "l3codecx_ax", "shochu/src/dlls/media/l3codecx_ax.hln", "l3codecx.ax", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "vidreszr", "shochu/src/dlls/media/vidreszr.hln", "vidreszr.dll", DllTier.gaming, false, media_core_deps(), no_strs)
+  add_dll(out, "colorcnv", "shochu/src/dlls/media/colorcnv.hln", "colorcnv.dll", DllTier.gaming, false, media_core_deps(), no_strs)
+  add_dll(out, "wmvcore", "shochu/src/dlls/media/wmvcore.hln", "wmvcore.dll", DllTier.gaming, true, media_core_deps(), no_strs)
+  add_dll(out, "wmp", "shochu/src/dlls/media/wmp.hln", "wmp.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "wmphoto", "shochu/src/dlls/media/wmphoto.hln", "wmphoto.dll", DllTier.full, false, media_core_deps(), no_strs)
+  add_dll(out, "shochugstreamer", "shochu/src/dlls/media/shochugstreamer.hln", "shochugstreamer.dll", DllTier.gaming, true, media_core_deps(), no_strs)
+end
+
+def append_com_shell_net_crypto_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  add_dll(out, "oleaut32", "shochu/src/dlls/com/oleaut32.hln", "oleaut32.dll", DllTier.core, true, com_core_deps(), no_strs)
+  add_dll(out, "oleacc", "shochu/src/dlls/com/oleacc.hln", "oleacc.dll", DllTier.full, true, com_core_deps(), no_strs)
+  add_dll(out, "oledlg", "shochu/src/dlls/com/oledlg.hln", "oledlg.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "olepro32", "shochu/src/dlls/com/olepro32.hln", "olepro32.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "olecli32", "shochu/src/dlls/com/olecli32.hln", "olecli32.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "olesvr32", "shochu/src/dlls/com/olesvr32.hln", "olesvr32.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "propsys", "shochu/src/dlls/com/propsys.hln", "propsys.dll", DllTier.core, true, com_core_deps(), no_strs)
+  add_dll(out, "coml2", "shochu/src/dlls/com/coml2.hln", "coml2.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "comsvcs", "shochu/src/dlls/com/comsvcs.hln", "comsvcs.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "actxprxy", "shochu/src/dlls/com/actxprxy.hln", "actxprxy.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "dispex", "shochu/src/dlls/com/dispex.hln", "dispex.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "mtxdm", "shochu/src/dlls/com/mtxdm.hln", "mtxdm.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "xolehlp", "shochu/src/dlls/com/xolehlp.hln", "xolehlp.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "atl", "shochu/src/dlls/com/atl.hln", "atl.dll", DllTier.full, true, com_core_deps(), no_strs)
+  add_dll(out, "atl80", "shochu/src/dlls/com/atl80.hln", "atl80.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "atl90", "shochu/src/dlls/com/atl90.hln", "atl90.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "atl100", "shochu/src/dlls/com/atl100.hln", "atl100.dll", DllTier.gaming, false, com_core_deps(), no_strs)
+  add_dll(out, "atl110", "shochu/src/dlls/com/atl110.hln", "atl110.dll", DllTier.gaming, false, com_core_deps(), no_strs)
+  add_dll(out, "atlthunk", "shochu/src/dlls/com/atlthunk.hln", "atlthunk.dll", DllTier.full, false, com_core_deps(), no_strs)
+  add_dll(out, "shcore", "shochu/src/dlls/shell/shcore.hln", "shcore.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "comctl32", "shochu/src/dlls/shell/comctl32.hln", "comctl32.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "comctl32_v6", "shochu/src/dlls/shell/comctl32_v6.hln", "comctl32_v6.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "comdlg32", "shochu/src/dlls/shell/comdlg32.hln", "comdlg32.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "riched20", "shochu/src/dlls/shell/riched20.hln", "riched20.dll", DllTier.gaming, true, shell_core_deps(), no_strs)
+  add_dll(out, "riched32", "shochu/src/dlls/shell/riched32.hln", "riched32.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "msftedit", "shochu/src/dlls/shell/msftedit.hln", "msftedit.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "msi", "shochu/src/dlls/shell/msi.hln", "msi.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "cabinet", "shochu/src/dlls/shell/cabinet.hln", "cabinet.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "advpack", "shochu/src/dlls/shell/advpack.hln", "advpack.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "mspatcha", "shochu/src/dlls/shell/mspatcha.hln", "mspatcha.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "msisip", "shochu/src/dlls/shell/msisip.hln", "msisip.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "cfgmgr32", "shochu/src/dlls/shell/cfgmgr32.hln", "cfgmgr32.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "newdev", "shochu/src/dlls/shell/newdev.hln", "newdev.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "difxapi", "shochu/src/dlls/shell/difxapi.hln", "difxapi.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "updspapi", "shochu/src/dlls/shell/updspapi.hln", "updspapi.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "dbghelp", "shochu/src/dlls/shell/dbghelp.hln", "dbghelp.dll", DllTier.core, true, shell_core_deps(), no_strs)
+  add_dll(out, "dbgeng", "shochu/src/dlls/shell/dbgeng.hln", "dbgeng.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "imagehlp", "shochu/src/dlls/shell/imagehlp.hln", "imagehlp.dll", DllTier.gaming, true, shell_core_deps(), no_strs)
+  add_dll(out, "diasymreader", "shochu/src/dlls/shell/diasymreader.hln", "diasymreader.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "faultrep", "shochu/src/dlls/shell/faultrep.hln", "faultrep.dll", DllTier.full, false, shell_core_deps(), no_strs)
+  add_dll(out, "wer", "shochu/src/dlls/shell/wer.hln", "wer.dll", DllTier.full, true, shell_core_deps(), no_strs)
+  add_dll(out, "wsock32", "shochu/src/dlls/net/wsock32.hln", "wsock32.dll", DllTier.gaming, true, net_core_deps(), no_strs)
+  add_dll(out, "mswsock", "shochu/src/dlls/net/mswsock.hln", "mswsock.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "dnsapi", "shochu/src/dlls/net/dnsapi.hln", "dnsapi.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "nsi", "shochu/src/dlls/net/nsi.hln", "nsi.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "dhcpcsvc", "shochu/src/dlls/net/dhcpcsvc.hln", "dhcpcsvc.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "wininet", "shochu/src/dlls/net/wininet.hln", "wininet.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "urlmon", "shochu/src/dlls/net/urlmon.hln", "urlmon.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "httpapi", "shochu/src/dlls/net/httpapi.hln", "httpapi.dll", DllTier.full, true, net_core_deps(), no_strs)
+  add_dll(out, "websocket", "shochu/src/dlls/net/websocket.hln", "websocket.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "webservices", "shochu/src/dlls/net/webservices.hln", "webservices.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "jsproxy", "shochu/src/dlls/net/jsproxy.hln", "jsproxy.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "hlink", "shochu/src/dlls/net/hlink.hln", "hlink.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "url", "shochu/src/dlls/net/url.hln", "url.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "netapi32", "shochu/src/dlls/net/netapi32.hln", "netapi32.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "netutils", "shochu/src/dlls/net/netutils.hln", "netutils.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "srvsvc", "shochu/src/dlls/net/srvsvc.hln", "srvsvc.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "mpr", "shochu/src/dlls/net/mpr.hln", "mpr.dll", DllTier.core, true, net_core_deps(), no_strs)
+  add_dll(out, "mprapi", "shochu/src/dlls/net/mprapi.hln", "mprapi.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "davclnt", "shochu/src/dlls/net/davclnt.hln", "davclnt.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "fwpuclnt", "shochu/src/dlls/net/fwpuclnt.hln", "fwpuclnt.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "hnetcfg", "shochu/src/dlls/net/hnetcfg.hln", "hnetcfg.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "netprofm", "shochu/src/dlls/net/netprofm.hln", "netprofm.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "netcfgx", "shochu/src/dlls/net/netcfgx.hln", "netcfgx.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "sensapi", "shochu/src/dlls/net/sensapi.hln", "sensapi.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "qwave", "shochu/src/dlls/net/qwave.hln", "qwave.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "traffic", "shochu/src/dlls/net/traffic.hln", "traffic.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "wlanapi", "shochu/src/dlls/net/wlanapi.hln", "wlanapi.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "wpcap", "shochu/src/dlls/net/wpcap.hln", "wpcap.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "rasapi32", "shochu/src/dlls/net/rasapi32.hln", "rasapi32.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "rasdlg", "shochu/src/dlls/net/rasdlg.hln", "rasdlg.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "wldap32", "shochu/src/dlls/net/wldap32.hln", "wldap32.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "dplayx", "shochu/src/dlls/net/dplayx.hln", "dplayx.dll", DllTier.gaming, true, net_core_deps(), no_strs)
+  add_dll(out, "dpnet", "shochu/src/dlls/net/dpnet.hln", "dpnet.dll", DllTier.gaming, false, net_core_deps(), no_strs)
+  add_dll(out, "dpnhpast", "shochu/src/dlls/net/dpnhpast.hln", "dpnhpast.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "dpnhupnp", "shochu/src/dlls/net/dpnhupnp.hln", "dpnhupnp.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "dpvoice", "shochu/src/dlls/net/dpvoice.hln", "dpvoice.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "dpwsockx", "shochu/src/dlls/net/dpwsockx.hln", "dpwsockx.dll", DllTier.full, false, net_core_deps(), no_strs)
+  add_dll(out, "bcryptprimitives", "shochu/src/dlls/crypto/bcryptprimitives.hln", "bcryptprimitives.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "ncrypt", "shochu/src/dlls/crypto/ncrypt.hln", "ncrypt.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "cryptbase", "shochu/src/dlls/crypto/cryptbase.hln", "cryptbase.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "cryptsp", "shochu/src/dlls/crypto/cryptsp.hln", "cryptsp.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "wintrust", "shochu/src/dlls/crypto/wintrust.hln", "wintrust.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "msasn1", "shochu/src/dlls/crypto/msasn1.hln", "msasn1.dll", DllTier.full, true, crypto_core_deps(), no_strs)
+  add_dll(out, "cryptnet", "shochu/src/dlls/crypto/cryptnet.hln", "cryptnet.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "cryptui", "shochu/src/dlls/crypto/cryptui.hln", "cryptui.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "cryptdlg", "shochu/src/dlls/crypto/cryptdlg.hln", "cryptdlg.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "cryptext", "shochu/src/dlls/crypto/cryptext.hln", "cryptext.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "cryptxml", "shochu/src/dlls/crypto/cryptxml.hln", "cryptxml.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "mssign32", "shochu/src/dlls/crypto/mssign32.hln", "mssign32.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "rsaenh", "shochu/src/dlls/crypto/rsaenh.hln", "rsaenh.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "dssenh", "shochu/src/dlls/crypto/dssenh.hln", "dssenh.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "pstorec", "shochu/src/dlls/crypto/pstorec.hln", "pstorec.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "secur32", "shochu/src/dlls/crypto/secur32.hln", "secur32.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "sspicli", "shochu/src/dlls/crypto/sspicli.hln", "sspicli.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "schannel", "shochu/src/dlls/crypto/schannel.hln", "schannel.dll", DllTier.core, true, crypto_core_deps(), no_strs)
+  add_dll(out, "kerberos", "shochu/src/dlls/crypto/kerberos.hln", "kerberos.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "msv1_0", "shochu/src/dlls/crypto/msv1_0.hln", "msv1_0.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "authz", "shochu/src/dlls/crypto/authz.hln", "authz.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "credui", "shochu/src/dlls/crypto/credui.hln", "credui.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "amsi", "shochu/src/dlls/crypto/amsi.hln", "amsi.dll", DllTier.gaming, true, crypto_core_deps(), no_strs)
+  add_dll(out, "wldp", "shochu/src/dlls/crypto/wldp.hln", "wldp.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "tbs", "shochu/src/dlls/crypto/tbs.hln", "tbs.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "acledit", "shochu/src/dlls/crypto/acledit.hln", "acledit.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "aclui", "shochu/src/dlls/crypto/aclui.hln", "aclui.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "wbemprox", "shochu/src/dlls/crypto/wbemprox.hln", "wbemprox.dll", DllTier.gaming, true, crypto_core_deps(), no_strs)
+  add_dll(out, "wbemdisp", "shochu/src/dlls/crypto/wbemdisp.hln", "wbemdisp.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+  add_dll(out, "wmiutils", "shochu/src/dlls/crypto/wmiutils.hln", "wmiutils.dll", DllTier.full, false, crypto_core_deps(), no_strs)
+end
+
+def append_winrt_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  add_dll(out, "wintypes", "shochu/src/dlls/winrt/wintypes.hln", "wintypes.dll", DllTier.core, true, winrt_core_deps(), no_strs)
+  add_dll(out, "rometadata", "shochu/src/dlls/winrt/rometadata.hln", "rometadata.dll", DllTier.core, true, winrt_core_deps(), no_strs)
+  add_dll(out, "threadpoolwinrt", "shochu/src/dlls/winrt/threadpoolwinrt.hln", "threadpoolwinrt.dll", DllTier.core, true, winrt_core_deps(), no_strs)
+  add_dll(out, "cryptowinrt", "shochu/src/dlls/winrt/cryptowinrt.hln", "cryptowinrt.dll", DllTier.core, true, winrt_core_deps(), no_strs)
+  add_dll(out, "coremessaging", "shochu/src/dlls/winrt/coremessaging.hln", "coremessaging.dll", DllTier.gaming, true, winrt_core_deps(), no_strs)
+  add_dll(out, "bcp47langs", "shochu/src/dlls/winrt/bcp47langs.hln", "bcp47langs.dll", DllTier.core, true, winrt_core_deps(), no_strs)
+  add_dll(out, "appxdeploymentclient", "shochu/src/dlls/winrt/appxdeploymentclient.hln", "appxdeploymentclient.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "twinapi_appcore", "shochu/src/dlls/winrt/twinapi_appcore.hln", "twinapi.appcore.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "dataexchange", "shochu/src/dlls/winrt/dataexchange.hln", "dataexchange.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "directmanipulation", "shochu/src/dlls/winrt/directmanipulation.hln", "directmanipulation.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "gameinput", "shochu/src/dlls/winrt/gameinput.hln", "gameinput.dll", DllTier.gaming, true, winrt_core_deps(), no_strs)
+  add_dll(out, "gameux", "shochu/src/dlls/winrt/gameux.hln", "gameux.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "gamingtcui", "shochu/src/dlls/winrt/gamingtcui.hln", "gamingtcui.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "geolocation", "shochu/src/dlls/winrt/geolocation.hln", "geolocation.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "graphicscapture", "shochu/src/dlls/winrt/graphicscapture.hln", "graphicscapture.dll", DllTier.gaming, true, winrt_core_deps(), no_strs)
+  add_dll(out, "hrtfapo", "shochu/src/dlls/winrt/hrtfapo.hln", "hrtfapo.dll", DllTier.gaming, true, winrt_core_deps(), no_strs)
+  add_dll(out, "msctf", "shochu/src/dlls/winrt/msctf.hln", "msctf.dll", DllTier.core, true, winrt_core_deps(), no_strs)
+  add_dll(out, "msctfmonitor", "shochu/src/dlls/winrt/msctfmonitor.hln", "msctfmonitor.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "msimtf", "shochu/src/dlls/winrt/msimtf.hln", "msimtf.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "ninput", "shochu/src/dlls/winrt/ninput.hln", "ninput.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "uianimation", "shochu/src/dlls/winrt/uianimation.hln", "uianimation.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "uiautomationcore", "shochu/src/dlls/winrt/uiautomationcore.hln", "uiautomationcore.dll", DllTier.core, true, winrt_core_deps(), no_strs)
+  add_dll(out, "uiribbon", "shochu/src/dlls/winrt/uiribbon.hln", "uiribbon.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_applicationmodel", "shochu/src/dlls/winrt/windows_applicationmodel.hln", "windows.applicationmodel.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_devices_bluetooth", "shochu/src/dlls/winrt/windows_devices_bluetooth.hln", "windows.devices.bluetooth.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_devices_enumeration", "shochu/src/dlls/winrt/windows_devices_enumeration.hln", "windows.devices.enumeration.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_devices_usb", "shochu/src/dlls/winrt/windows_devices_usb.hln", "windows.devices.usb.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_gaming_input", "shochu/src/dlls/winrt/windows_gaming_input.hln", "windows.gaming.input.dll", DllTier.gaming, true, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_gaming_ui_gamebar", "shochu/src/dlls/winrt/windows_gaming_ui_gamebar.hln", "windows.gaming.ui.gamebar.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_globalization", "shochu/src/dlls/winrt/windows_globalization.hln", "windows.globalization.dll", DllTier.core, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_media", "shochu/src/dlls/winrt/windows_media.hln", "windows.media.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_media_devices", "shochu/src/dlls/winrt/windows_media_devices.hln", "windows.media.devices.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_media_mediacontrol", "shochu/src/dlls/winrt/windows_media_mediacontrol.hln", "windows.media.mediacontrol.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_media_playback_backgroundmediaplayer", "shochu/src/dlls/winrt/windows_media_playback_backgroundmediaplayer.hln", "windows.media.playback.backgroundmediaplayer.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_media_playback_mediaplayer", "shochu/src/dlls/winrt/windows_media_playback_mediaplayer.hln", "windows.media.playback.mediaplayer.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_media_speech", "shochu/src/dlls/winrt/windows_media_speech.hln", "windows.media.speech.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_networking", "shochu/src/dlls/winrt/windows_networking.hln", "windows.networking.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_networking_connectivity", "shochu/src/dlls/winrt/windows_networking_connectivity.hln", "windows.networking.connectivity.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_networking_hostname", "shochu/src/dlls/winrt/windows_networking_hostname.hln", "windows.networking.hostname.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_perception_stub", "shochu/src/dlls/winrt/windows_perception_stub.hln", "windows.perception.stub.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_security_authentication_onlineid", "shochu/src/dlls/winrt/windows_security_authentication_onlineid.hln", "windows.security.authentication.onlineid.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_security_credentials_ui_userconsentverifier", "shochu/src/dlls/winrt/windows_security_credentials_ui_userconsentverifier.hln", "windows.security.credentials.ui.userconsentverifier.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_storage", "shochu/src/dlls/winrt/windows_storage.hln", "windows.storage.dll", DllTier.core, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_storage_applicationdata", "shochu/src/dlls/winrt/windows_storage_applicationdata.hln", "windows.storage.applicationdata.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_system_profile_systemid", "shochu/src/dlls/winrt/windows_system_profile_systemid.hln", "windows.system.profile.systemid.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_system_profile_systemmanufacturers", "shochu/src/dlls/winrt/windows_system_profile_systemmanufacturers.hln", "windows.system.profile.systemmanufacturers.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_ui", "shochu/src/dlls/winrt/windows_ui.hln", "windows.ui.dll", DllTier.gaming, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_ui_core_textinput", "shochu/src/dlls/winrt/windows_ui_core_textinput.hln", "windows.ui.core.textinput.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_ui_xaml", "shochu/src/dlls/winrt/windows_ui_xaml.hln", "windows.ui.xaml.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+  add_dll(out, "windows_web", "shochu/src/dlls/winrt/windows_web.hln", "windows.web.dll", DllTier.full, false, winrt_core_deps(), no_strs)
+end
+
+def append_web_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  add_dll(out, "xmllite", "shochu/src/dlls/web/xmllite.hln", "xmllite.dll", DllTier.core, true, web_core_deps(), no_strs)
+  add_dll(out, "msxml", "shochu/src/dlls/web/msxml.hln", "msxml.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "msxml2", "shochu/src/dlls/web/msxml2.hln", "msxml2.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "msxml3", "shochu/src/dlls/web/msxml3.hln", "msxml3.dll", DllTier.core, true, web_core_deps(), no_strs)
+  add_dll(out, "msxml4", "shochu/src/dlls/web/msxml4.hln", "msxml4.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "msxml6", "shochu/src/dlls/web/msxml6.hln", "msxml6.dll", DllTier.core, true, web_core_deps(), no_strs)
+  add_dll(out, "jscript", "shochu/src/dlls/web/jscript.hln", "jscript.dll", DllTier.core, true, web_core_deps(), no_strs)
+  add_dll(out, "vbscript", "shochu/src/dlls/web/vbscript.hln", "vbscript.dll", DllTier.full, true, web_core_deps(), no_strs)
+  add_dll(out, "scrrun", "shochu/src/dlls/web/scrrun.hln", "scrrun.dll", DllTier.core, true, web_core_deps(), no_strs)
+  add_dll(out, "scrobj", "shochu/src/dlls/web/scrobj.hln", "scrobj.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "msscript", "shochu/src/dlls/web/msscript.hln", "msscript.ocx", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "wshom", "shochu/src/dlls/web/wshom.hln", "wshom.ocx", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "mshtml", "shochu/src/dlls/web/mshtml.hln", "mshtml.dll", DllTier.core, true, web_core_deps(), no_strs)
+  add_dll(out, "ieframe", "shochu/src/dlls/web/ieframe.hln", "ieframe.dll", DllTier.full, true, web_core_deps(), no_strs)
+  add_dll(out, "iertutil", "shochu/src/dlls/web/iertutil.hln", "iertutil.dll", DllTier.core, true, web_core_deps(), no_strs)
+  add_dll(out, "shdocvw", "shochu/src/dlls/web/shdocvw.hln", "shdocvw.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "browseui", "shochu/src/dlls/web/browseui.hln", "browseui.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "dhtmled", "shochu/src/dlls/web/dhtmled.hln", "dhtmled.ocx", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "npmshtml", "shochu/src/dlls/web/npmshtml.hln", "npmshtml.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "hhctrl", "shochu/src/dlls/web/hhctrl.hln", "hhctrl.ocx", DllTier.full, true, web_core_deps(), no_strs)
+  add_dll(out, "itss", "shochu/src/dlls/web/itss.hln", "itss.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "inetcpl", "shochu/src/dlls/web/inetcpl.hln", "inetcpl.cpl", DllTier.full, true, web_core_deps(), no_strs)
+  add_dll(out, "inetcomm", "shochu/src/dlls/web/inetcomm.hln", "inetcomm.dll", DllTier.full, true, web_core_deps(), no_strs)
+  add_dll(out, "inseng", "shochu/src/dlls/web/inseng.hln", "inseng.dll", DllTier.full, false, web_core_deps(), no_strs)
+  add_dll(out, "dxtrans", "shochu/src/dlls/web/dxtrans.hln", "dxtrans.dll", DllTier.full, false, web_core_deps(), no_strs)
+end
+
+def append_gaming_extra_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  loc_0 = ["shochu/src/dlls/gaming_extra/ge_common.hln", "shochu/src/dlls/gaming_extra/ge_gpu.hln"]
+  loc_1 = ["shochu/src/dlls/gaming_extra/ge_common.hln", "shochu/src/dlls/gaming_extra/ge_nvapi.hln"]
+  loc_2 = ["shochu/src/dlls/gaming_extra/ge_common.hln", "shochu/src/dlls/gaming_extra/ge_media.hln"]
+  loc_3 = ["shochu/src/dlls/gaming_extra/ge_common.hln", "shochu/src/dlls/gaming_extra/ge_media.hln", "shochu/src/dlls/gaming_extra/ge_ui.hln"]
+  add_dll(out, "amd_ags_x64", "shochu/src/dlls/gaming_extra/amd_ags_x64.hln", "amd_ags_x64.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "amdxc64", "shochu/src/dlls/gaming_extra/amdxc64.hln", "amdxc64.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "atiadlxx", "shochu/src/dlls/gaming_extra/atiadlxx.hln", "atiadlxx.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "nvapi64", "shochu/src/dlls/gaming_extra/nvapi.hln", "nvapi64.dll", DllTier.gaming, true, loc_1, ["kernel32"])
+  add_dll(out, "nvapi", "shochu/src/dlls/gaming_extra/nvapi.hln", "nvapi.dll", DllTier.gaming, false, loc_1, ["kernel32"])
+  add_dll(out, "dxcore", "shochu/src/dlls/gaming_extra/dxcore.hln", "dxcore.dll", DllTier.gaming, true, loc_0, no_strs)
+  add_dll(out, "dxdiagn", "shochu/src/dlls/gaming_extra/dxdiagn.hln", "dxdiagn.dll", DllTier.gaming, true, loc_2, no_strs)
+  add_dll(out, "dx8vb", "shochu/src/dlls/gaming_extra/dx8vb.hln", "dx8vb.dll", DllTier.full, true, ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/gaming_extra/ge_common.hln", "shochu/src/dlls/gaming_extra/ge_media.hln"], no_strs)
+  add_dll(out, "wing32", "shochu/src/dlls/gaming_extra/wing32.hln", "wing32.dll", DllTier.gaming, true, loc_3, no_strs)
+  add_dll(out, "dciman32", "shochu/src/dlls/gaming_extra/dciman32.hln", "dciman32.dll", DllTier.full, true, loc_3, no_strs)
+  add_dll(out, "dmusic32", "shochu/src/dlls/gaming_extra/dmusic32.hln", "dmusic32.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "cards", "shochu/src/dlls/gaming_extra/cards.hln", "cards.dll", DllTier.full, true, loc_3, no_strs)
+  add_dll(out, "rtworkq", "shochu/src/dlls/gaming_extra/rtworkq.hln", "rtworkq.dll", DllTier.gaming, true, loc_2, no_strs)
+  add_dll(out, "mfplay", "shochu/src/dlls/gaming_extra/mfplay.hln", "mfplay.dll", DllTier.gaming, true, loc_2, no_strs)
+  add_dll(out, "mfasfsrcsnk", "shochu/src/dlls/gaming_extra/mfasfsrcsnk.hln", "mfasfsrcsnk.dll", DllTier.full, false, loc_2, no_strs)
+  add_dll(out, "mfh264enc", "shochu/src/dlls/gaming_extra/mfh264enc.hln", "mfh264enc.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "mfmp4srcsnk", "shochu/src/dlls/gaming_extra/mfmp4srcsnk.hln", "mfmp4srcsnk.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "resampledmo", "shochu/src/dlls/gaming_extra/resampledmo.hln", "resampledmo.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "shochudmo", "shochu/src/dlls/gaming_extra/shochudmo.hln", "shochudmo.dll", DllTier.gaming, true, loc_2, no_strs)
+  add_dll(out, "wmadmod", "shochu/src/dlls/gaming_extra/wmadmod.hln", "wmadmod.dll", DllTier.full, false, loc_2, no_strs)
+  add_dll(out, "wmvdecod", "shochu/src/dlls/gaming_extra/wmvdecod.hln", "wmvdecod.dll", DllTier.full, false, loc_2, no_strs)
+  add_dll(out, "ir50_32", "shochu/src/dlls/gaming_extra/ir50_32.hln", "ir50_32.dll", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "iyuv_32", "shochu/src/dlls/gaming_extra/iyuv_32.hln", "iyuv_32.dll", DllTier.full, true, loc_2, no_strs)
+  add_dll(out, "msvdsp", "shochu/src/dlls/gaming_extra/msvdsp.hln", "msvdsp.dll", DllTier.full, false, loc_2, no_strs)
+  add_dll(out, "msvproc", "shochu/src/dlls/gaming_extra/msvproc.hln", "msvproc.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "sapi", "shochu/src/dlls/gaming_extra/sapi.hln", "sapi.dll", DllTier.gaming, true, loc_2, no_strs)
+  add_dll(out, "msttsengine", "shochu/src/dlls/gaming_extra/msttsengine.hln", "msttsengine.dll", DllTier.full, false, loc_2, no_strs)
+  add_dll(out, "protontts", "shochu/src/dlls/gaming_extra/protontts.hln", "protontts.dll", DllTier.gaming, false, loc_2, no_strs)
+  add_dll(out, "icmui", "shochu/src/dlls/gaming_extra/icmui.hln", "icmui.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "magnification", "shochu/src/dlls/gaming_extra/magnification.hln", "magnification.dll", DllTier.full, true, loc_3, no_strs)
+  add_dll(out, "atmlib", "shochu/src/dlls/gaming_extra/atmlib.hln", "atmlib.dll", DllTier.full, true, no_strs, no_strs)
+  add_dll(out, "fntcache", "shochu/src/dlls/gaming_extra/fntcache.hln", "fntcache.dll", DllTier.full, false, no_strs, no_strs)
+  add_dll(out, "fontsub", "shochu/src/dlls/gaming_extra/fontsub.hln", "fontsub.dll", DllTier.full, true, loc_3, no_strs)
+  add_dll(out, "t2embed", "shochu/src/dlls/gaming_extra/t2embed.hln", "t2embed.dll", DllTier.full, true, loc_3, no_strs)
+end
+
+def append_enterprise_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  add_dll(out, "odbc32", "shochu/src/dlls/enterprise/odbc32.hln", "odbc32.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "odbccp32", "shochu/src/dlls/enterprise/odbccp32.hln", "odbccp32.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "oledb32", "shochu/src/dlls/enterprise/oledb32.hln", "oledb32.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "msado15", "shochu/src/dlls/enterprise/msado15.hln", "msado15.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "msdaps", "shochu/src/dlls/enterprise/msdaps.hln", "msdaps.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "msdasql", "shochu/src/dlls/enterprise/msdasql.hln", "msdasql.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "infosoft", "shochu/src/dlls/enterprise/infosoft.hln", "infosoft.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "activeds", "shochu/src/dlls/enterprise/activeds.hln", "activeds.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "adsldp", "shochu/src/dlls/enterprise/adsldp.hln", "adsldp.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "dsquery", "shochu/src/dlls/enterprise/dsquery.hln", "dsquery.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "dsuiext", "shochu/src/dlls/enterprise/dsuiext.hln", "dsuiext.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "ntdsapi", "shochu/src/dlls/enterprise/ntdsapi.hln", "ntdsapi.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "objsel", "shochu/src/dlls/enterprise/objsel.hln", "objsel.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "mapi32", "shochu/src/dlls/enterprise/mapi32.hln", "mapi32.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "shochumapi", "shochu/src/dlls/enterprise/shochumapi.hln", "shochumapi.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "cdosys", "shochu/src/dlls/enterprise/cdosys.hln", "cdosys.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "mscoree", "shochu/src/dlls/enterprise/mscoree.hln", "mscoree.dll", DllTier.core, true, ent_core_deps(), no_strs)
+  add_dll(out, "fusion", "shochu/src/dlls/enterprise/fusion.hln", "fusion.dll", DllTier.core, true, ent_core_deps(), no_strs)
+  add_dll(out, "sxs", "shochu/src/dlls/enterprise/sxs.hln", "sxs.dll", DllTier.core, true, ent_core_deps(), no_strs)
+  add_dll(out, "vccorlib140", "shochu/src/dlls/enterprise/vccorlib140.hln", "vccorlib140.dll", DllTier.gaming, true, ent_core_deps(), no_strs)
+  add_dll(out, "shochucrt0", "shochu/src/dlls/enterprise/shochucrt0.hln", "shochucrt0.dll", DllTier.core, true, ent_core_deps(), no_strs)
+  add_dll(out, "xtajit64", "shochu/src/dlls/enterprise/xtajit64.hln", "xtajit64.dll", DllTier.core, true, ent_core_deps(), no_strs)
+  add_dll(out, "compstui", "shochu/src/dlls/enterprise/compstui.hln", "compstui.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "ntprint", "shochu/src/dlls/enterprise/ntprint.hln", "ntprint.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "prntvpt", "shochu/src/dlls/enterprise/prntvpt.hln", "prntvpt.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "winprint", "shochu/src/dlls/enterprise/winprint.hln", "winprint.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "twaindsm", "shochu/src/dlls/enterprise/twaindsm.hln", "twaindsm.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "wiaservc", "shochu/src/dlls/enterprise/wiaservc.hln", "wiaservc.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "wimgapi", "shochu/src/dlls/enterprise/wimgapi.hln", "wimgapi.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "opcservices", "shochu/src/dlls/enterprise/opcservices.hln", "opcservices.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "packager", "shochu/src/dlls/enterprise/packager.hln", "packager.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "explorerframe", "shochu/src/dlls/enterprise/explorerframe.hln", "explorerframe.dll", DllTier.core, false, ent_core_deps(), no_strs)
+  add_dll(out, "ctl3d32", "shochu/src/dlls/enterprise/ctl3d32.hln", "ctl3d32.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "appwiz", "shochu/src/dlls/enterprise/appwiz.hln", "appwiz.cpl", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "desk", "shochu/src/dlls/enterprise/desk.hln", "desk.cpl", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "mmcndmgr", "shochu/src/dlls/enterprise/mmcndmgr.hln", "mmcndmgr.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "winscard", "shochu/src/dlls/enterprise/winscard.hln", "winscard.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "scardsvr", "shochu/src/dlls/enterprise/scardsvr.hln", "scardsvr.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "tapi32", "shochu/src/dlls/enterprise/tapi32.hln", "tapi32.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "serialui", "shochu/src/dlls/enterprise/serialui.hln", "serialui.dll", DllTier.full, true, ent_core_deps(), no_strs)
+  add_dll(out, "capi2032", "shochu/src/dlls/enterprise/capi2032.hln", "capi2032.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "msident", "shochu/src/dlls/enterprise/msident.hln", "msident.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "msdrm", "shochu/src/dlls/enterprise/msdrm.hln", "msdrm.dll", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "msisys", "shochu/src/dlls/enterprise/msisys.hln", "msisys.ocx", DllTier.full, false, ent_core_deps(), no_strs)
+  add_dll(out, "wsdapi", "shochu/src/dlls/enterprise/wsdapi.hln", "wsdapi.dll", DllTier.full, true, ent_core_deps(), no_strs)
+end
+
+def append_sys_services_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  add_dll(out, "apphelp", "shochu/src/dlls/sys_services/apphelp.hln", "apphelp.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "winbrand", "shochu/src/dlls/sys_services/winbrand.hln", "winbrand.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "mlang", "shochu/src/dlls/sys_services/mlang.hln", "mlang.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "winnls32", "shochu/src/dlls/sys_services/winnls32.hln", "winnls32.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "userenv", "shochu/src/dlls/sys_services/userenv.hln", "userenv.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "wpc", "shochu/src/dlls/sys_services/wpc.hln", "wpc.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "pidgen", "shochu/src/dlls/sys_services/pidgen.hln", "pidgen.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "slc", "shochu/src/dlls/sys_services/slc.hln", "slc.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "sppc", "shochu/src/dlls/sys_services/sppc.hln", "sppc.dll", DllTier.core, false, ss_core_deps(), no_strs)
+  add_dll(out, "sfc_os", "shochu/src/dlls/sys_services/sfc_os.hln", "sfc_os.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "powrprof", "shochu/src/dlls/sys_services/powrprof.hln", "powrprof.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "rstrtmgr", "shochu/src/dlls/sys_services/rstrtmgr.hln", "rstrtmgr.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "ktmw32", "shochu/src/dlls/sys_services/ktmw32.hln", "ktmw32.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "virtdisk", "shochu/src/dlls/sys_services/virtdisk.hln", "virtdisk.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "vssapi", "shochu/src/dlls/sys_services/vssapi.hln", "vssapi.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "wofutil", "shochu/src/dlls/sys_services/wofutil.hln", "wofutil.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "fltlib", "shochu/src/dlls/sys_services/fltlib.hln", "fltlib.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "wnaspi32", "shochu/src/dlls/sys_services/wnaspi32.hln", "wnaspi32.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "winusb", "shochu/src/dlls/sys_services/winusb.hln", "winusb.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "bluetoothapis", "shochu/src/dlls/sys_services/bluetoothapis.hln", "bluetoothapis.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "wevtapi", "shochu/src/dlls/sys_services/wevtapi.hln", "wevtapi.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "wevtsvc", "shochu/src/dlls/sys_services/wevtsvc.hln", "wevtsvc.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "tdh", "shochu/src/dlls/sys_services/tdh.hln", "tdh.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "pdh", "shochu/src/dlls/sys_services/pdh.hln", "pdh.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "loadperf", "shochu/src/dlls/sys_services/loadperf.hln", "loadperf.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "mstask", "shochu/src/dlls/sys_services/mstask.hln", "mstask.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "taskschd", "shochu/src/dlls/sys_services/taskschd.hln", "taskschd.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "schedsvc", "shochu/src/dlls/sys_services/schedsvc.hln", "schedsvc.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "qmgr", "shochu/src/dlls/sys_services/qmgr.hln", "qmgr.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "wuapi", "shochu/src/dlls/sys_services/wuapi.hln", "wuapi.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "clusapi", "shochu/src/dlls/sys_services/clusapi.hln", "clusapi.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "hvsimanagementapi", "shochu/src/dlls/sys_services/hvsimanagementapi.hln", "hvsimanagementapi.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "query", "shochu/src/dlls/sys_services/query.hln", "query.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "rtutils", "shochu/src/dlls/sys_services/rtutils.hln", "rtutils.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "connect", "shochu/src/dlls/sys_services/connect.hln", "connect.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "wtsapi32", "shochu/src/dlls/sys_services/wtsapi32.hln", "wtsapi32.dll", DllTier.core, true, ss_core_deps(), no_strs)
+  add_dll(out, "winsta", "shochu/src/dlls/sys_services/winsta.hln", "winsta.dll", DllTier.core, false, ss_core_deps(), no_strs)
+  add_dll(out, "msnet32", "shochu/src/dlls/sys_services/msnet32.hln", "msnet32.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "nddeapi", "shochu/src/dlls/sys_services/nddeapi.hln", "nddeapi.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "snmpapi", "shochu/src/dlls/sys_services/snmpapi.hln", "snmpapi.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "wsnmp32", "shochu/src/dlls/sys_services/wsnmp32.hln", "wsnmp32.dll", DllTier.full, true, ss_core_deps(), no_strs)
+  add_dll(out, "inetmib1", "shochu/src/dlls/sys_services/inetmib1.hln", "inetmib1.dll", DllTier.full, false, ss_core_deps(), no_strs)
+  add_dll(out, "mgmtapi", "shochu/src/dlls/sys_services/mgmtapi.hln", "mgmtapi.dll", DllTier.full, false, ss_core_deps(), no_strs)
+end
+
+def append_compat16_dlls(out: Array[DllSpec]) -> Void
+  no_strs = Array[String].new()
+  add_dll(out, "krnl386_exe16", "shochu/src/dlls/compat16/krnl386_exe16.hln", "krnl386.exe16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "user_exe16", "shochu/src/dlls/compat16/user_exe16.hln", "user.exe16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "gdi_exe16", "shochu/src/dlls/compat16/gdi_exe16.hln", "gdi.exe16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "system_drv16", "shochu/src/dlls/compat16/system_drv16.hln", "system.drv16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "display_drv16", "shochu/src/dlls/compat16/display_drv16.hln", "display.drv16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "keyboard_drv16", "shochu/src/dlls/compat16/keyboard_drv16.hln", "keyboard.drv16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "mouse_drv16", "shochu/src/dlls/compat16/mouse_drv16.hln", "mouse.drv16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "sound_drv16", "shochu/src/dlls/compat16/sound_drv16.hln", "sound.drv16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "shochups16_drv16", "shochu/src/dlls/compat16/shochups16_drv16.hln", "shochups16.drv16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "shell_dll16", "shochu/src/dlls/compat16/shell_dll16.hln", "shell.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "commdlg_dll16", "shochu/src/dlls/compat16/commdlg_dll16.hln", "commdlg.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "compobj_dll16", "shochu/src/dlls/compat16/compobj_dll16.hln", "compobj.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ole2_dll16", "shochu/src/dlls/compat16/ole2_dll16.hln", "ole2.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ole2disp_dll16", "shochu/src/dlls/compat16/ole2disp_dll16.hln", "ole2disp.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ole2nls_dll16", "shochu/src/dlls/compat16/ole2nls_dll16.hln", "ole2nls.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "olecli_dll16", "shochu/src/dlls/compat16/olecli_dll16.hln", "olecli.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "olesvr_dll16", "shochu/src/dlls/compat16/olesvr_dll16.hln", "olesvr.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "storage_dll16", "shochu/src/dlls/compat16/storage_dll16.hln", "storage.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "typelib_dll16", "shochu/src/dlls/compat16/typelib_dll16.hln", "typelib.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ddeml_dll16", "shochu/src/dlls/compat16/ddeml_dll16.hln", "ddeml.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ctl3d_dll16", "shochu/src/dlls/compat16/ctl3d_dll16.hln", "ctl3d.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ctl3dv2_dll16", "shochu/src/dlls/compat16/ctl3dv2_dll16.hln", "ctl3dv2.dll16", DllTier.full, true, c16_ctl3dv2_deps(), no_strs)
+  add_dll(out, "toolhelp_dll16", "shochu/src/dlls/compat16/toolhelp_dll16.hln", "toolhelp.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "stress_dll16", "shochu/src/dlls/compat16/stress_dll16.hln", "stress.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "mmsystem_dll16", "shochu/src/dlls/compat16/mmsystem_dll16.hln", "mmsystem.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "msacm_dll16", "shochu/src/dlls/compat16/msacm_dll16.hln", "msacm.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "msvideo_dll16", "shochu/src/dlls/compat16/msvideo_dll16.hln", "msvideo.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "avifile_dll16", "shochu/src/dlls/compat16/avifile_dll16.hln", "avifile.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "dispdib_dll16", "shochu/src/dlls/compat16/dispdib_dll16.hln", "dispdib.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "wing_dll16", "shochu/src/dlls/compat16/wing_dll16.hln", "wing.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "twain_dll16", "shochu/src/dlls/compat16/twain_dll16.hln", "twain.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "wintab_dll16", "shochu/src/dlls/compat16/wintab_dll16.hln", "wintab.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "winsock_dll16", "shochu/src/dlls/compat16/winsock_dll16.hln", "winsock.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "lzexpand_dll16", "shochu/src/dlls/compat16/lzexpand_dll16.hln", "lzexpand.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "setupx_dll16", "shochu/src/dlls/compat16/setupx_dll16.hln", "setupx.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ver_dll16", "shochu/src/dlls/compat16/ver_dll16.hln", "ver.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "winnls_dll16", "shochu/src/dlls/compat16/winnls_dll16.hln", "winnls.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "winaspi_dll16", "shochu/src/dlls/compat16/winaspi_dll16.hln", "winaspi.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "win87em_dll16", "shochu/src/dlls/compat16/win87em_dll16.hln", "win87em.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "windebug_dll16", "shochu/src/dlls/compat16/windebug_dll16.hln", "windebug.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "w32sys_dll16", "shochu/src/dlls/compat16/w32sys_dll16.hln", "w32sys.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "win32s16_dll16", "shochu/src/dlls/compat16/win32s16_dll16.hln", "win32s16.dll16", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "w32skrnl", "shochu/src/dlls/compat16/w32skrnl.hln", "w32skrnl.dll", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "vdmdbg", "shochu/src/dlls/compat16/vdmdbg.hln", "vdmdbg.dll", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "vmm_vxd", "shochu/src/dlls/compat16/vmm_vxd.hln", "vmm.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "vwin32_vxd", "shochu/src/dlls/compat16/vwin32_vxd.hln", "vwin32.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "ifsmgr_vxd", "shochu/src/dlls/compat16/ifsmgr_vxd.hln", "ifsmgr.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "mmdevldr_vxd", "shochu/src/dlls/compat16/mmdevldr_vxd.hln", "mmdevldr.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "monodebg_vxd", "shochu/src/dlls/compat16/monodebg_vxd.hln", "monodebg.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "vdhcp_vxd", "shochu/src/dlls/compat16/vdhcp_vxd.hln", "vdhcp.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "vnbt_vxd", "shochu/src/dlls/compat16/vnbt_vxd.hln", "vnbt.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "vnetbios_vxd", "shochu/src/dlls/compat16/vnetbios_vxd.hln", "vnetbios.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+  add_dll(out, "vtdapi_vxd", "shochu/src/dlls/compat16/vtdapi_vxd.hln", "vtdapi.vxd", DllTier.full, true, c16_core_deps(), no_strs)
+end
+
+def collect_all_dlls() -> Array[DllSpec]
+  out = Array[DllSpec].new()
+  append_core_and_gaming_dlls(out)
+  append_forwarder_dlls(out)
+  append_kernel_and_driver_dlls(out)
+  append_crt_cpp_concrt_dlls(out)
+  append_graphics_dlls(out)
+  append_win_audio_media_dlls(out)
+  append_com_shell_net_crypto_dlls(out)
+  append_winrt_dlls(out)
+  append_web_dlls(out)
+  append_gaming_extra_dlls(out)
+  append_enterprise_dlls(out)
+  append_sys_services_dlls(out)
+  append_compat16_dlls(out)
+  out
+end
+
+def collect_h_core_tests() -> Array[HCoreTestSpec]
+  out = Array[HCoreTestSpec].new()
+  out.push(HCoreTestSpec.new("shochu/src/dlls/common/common_test.hln", ["shochu/src/dlls/common/pe_abi.hln", "shochu/src/dlls/common/utf16.hln", "shochu/src/dlls/common/com_base.hln", "shochu/src/dlls/common/forwarder.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/xaudio/xaudio_core_test.hln", ["shochu/src/dlls/xaudio/xaudio_core.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/xaudio/xaudio_com_test.hln", ["shochu/src/dlls/xaudio/xaudio_core.hln", "shochu/src/dlls/xaudio/xapofx_com.hln", "shochu/src/dlls/xaudio/xact_com.hln", "shochu/src/dlls/xaudio/xaudio2_com.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/audio_input/codecs_core_test.hln", ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/codecs_core.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/audio_input/winmm_core_test.hln", ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/winmm_core.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/audio_input/mmdev_dsound_dmo_test.hln", ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/codecs_core.hln", "shochu/src/dlls/audio_input/mmdev_core.hln", "shochu/src/dlls/audio_input/dmo_core.hln", "shochu/src/dlls/audio_input/dsound_core.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/audio_input/dmusic_core_test.hln", ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/dmo_core.hln", "shochu/src/dlls/audio_input/dsound_core.hln", "shochu/src/dlls/audio_input/dmusic_core.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/audio_input/input_core_test.hln", ["shochu/src/dlls/audio_input/ai_pool.hln", "shochu/src/dlls/audio_input/avrt_ctapi_core.hln", "shochu/src/dlls/audio_input/dinput_core.hln", "shochu/src/dlls/audio_input/xinput_core.hln", "shochu/src/dlls/audio_input/hid_tablet_core.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/gfx/gfx_pool_test.hln", ["shochu/src/dlls/gfx/gfx_pool.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/gfx/dxbc_compiler_test.hln", ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxbc_core.hln", "shochu/src/dlls/gfx/dxbc_compiler.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/gfx/gfx_core_test.hln", ["shochu/src/dlls/gfx/gfx_pool.hln", "shochu/src/dlls/gfx/dxbc_core.hln", "shochu/src/dlls/gfx/dxbc_compiler.hln", "shochu/src/dlls/gfx/dxgi_d3d11_core.hln", "shochu/src/dlls/gfx/d3d12_core.hln", "shochu/src/dlls/gfx/d3d9_legacy_core.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/common/hl_math_test.hln", ["shochu/src/dlls/common/hl_math.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/common/hl_crypto_test.hln", ["shochu/src/dlls/common/hl_crypto.hln", "shochu/src/dlls/core/sec_crypto.hln", "shochu/src/dlls/core/sec_types.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/kernel/kdrv_core_test.hln", kdrv_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/drivers/drv_util_test.hln", drv_hid_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/d3dx/d3dx_core_test.hln", ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/d3dx/d3dx_math.hln", "shochu/src/dlls/d3dx/d3dx_gfx.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/gaming_extra/gaming_extra_core_test.hln", ["shochu/src/dlls/gaming_extra/ge_common.hln", "shochu/src/dlls/gaming_extra/ge_gpu.hln", "shochu/src/dlls/gaming_extra/ge_nvapi.hln", "shochu/src/dlls/gaming_extra/ge_media.hln", "shochu/src/dlls/gaming_extra/ge_ui.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/core/nt_core_test.hln", ["shochu/src/dlls/core/nt_types.hln", "shochu/src/dlls/core/nt_heap.hln", "shochu/src/dlls/core/nt_sync.hln", "shochu/src/dlls/core/nt_fiber.hln", "shochu/src/dlls/core/nt_sys.hln", "shochu/src/dlls/core/nt_win32.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/core/sec_core_test.hln", ["shochu/src/dlls/core/sec_types.hln", "shochu/src/dlls/core/sec_sid.hln", "shochu/src/dlls/core/sec_token.hln", "shochu/src/dlls/core/sec_reg.hln", "shochu/src/dlls/core/sec_scm.hln", "shochu/src/dlls/core/sec_crypto.hln", "shochu/src/dlls/core/sec_etw.hln", "shochu/src/dlls/core/sec_lsa.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/win/win_core_test.hln", ["shochu/src/dlls/win/win_types.hln", "shochu/src/dlls/win/win_gdi.hln", "shochu/src/dlls/win/win_wm.hln", "shochu/src/dlls/win/win_imm.hln", "shochu/src/dlls/win/win_uxtheme.hln", "shochu/src/dlls/win/win_dwm.hln", "shochu/src/dlls/win/win_spool.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/gdi_raster_test.hln", ["shochu/src/dlls/win/win_types.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/user32_wm_test.hln", ["shochu/src/dlls/win/win_types.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/concrt/concrt_core_test.hln", ["shochu/src/dlls/concrt/concrt_types.hln", "shochu/src/dlls/concrt/concrt_sched.hln", "shochu/src/dlls/concrt/concrt_omp.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/crt/crt_compat_test.hln", ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/crt/crt_core_test.hln", crt_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/crt_extended_test.hln", ["shochu/src/dlls/crt_impl.hln", "shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/crt/crt_compat.hln", "shochu/src/dlls/crt/crt_core.hln", "shochu/src/dlls/crt_extended.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/cpp/stl_core_test.hln", ["shochu/src/dlls/common/hl_math.hln", "shochu/src/dlls/cpp/stl_sync.hln", "shochu/src/dlls/cpp/stl_smf.hln", "shochu/src/dlls/cpp/stl_locale_num.hln", "shochu/src/dlls/cpp/stl_vfs_irt.hln"]))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/imaging/img_core_test.hln", img_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/media/media_core_test.hln", media_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/com/com_core_test.hln", com_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/shell/shell_core_test.hln", shell_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/net/net_core_test.hln", net_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/crypto/crypto_core_test.hln", crypto_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/winrt/winrt_core_test.hln", winrt_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/web/web_core_test.hln", web_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/enterprise/ent_core_test.hln", ent_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/sys_services/ss_core_test.hln", ss_core_deps()))
+  out.push(HCoreTestSpec.new("shochu/src/dlls/compat16/c16_core_test.hln", c16_core_deps()))
+  out
+end
+
+def collect_win_test_exes() -> Array[WinExeSpec]
+  out = Array[WinExeSpec].new()
+  k32 = ["kernel32"]
+  k32_adv = ["kernel32", "advapi32"]
+  out.push(WinExeSpec.new("shochu_smoke", "shochu/src/dlls/shochu_smoke.hln", k32))
+  out.push(WinExeSpec.new("shochu_dll_test", "shochu/src/dlls/shochu_dll_test.hln", ["kernel32", "ntdll"]))
+  out.push(WinExeSpec.new("shochu_os_test", "shochu/src/dlls/shochu_os_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_gui_smoke", "shochu/src/dlls/shochu_gui_smoke.hln", ["kernel32", "gdi32", "user32"]))
+  out.push(WinExeSpec.new("shochu_reg_test", "shochu/src/dlls/shochu_reg_test.hln", k32_adv))
+  out.push(WinExeSpec.new("shochu_vk_test", "shochu/src/dlls/shochu_vk_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_net_test", "shochu/src/dlls/shochu_net_test.hln", ["kernel32", "ws2_32", "winmm", "xinput1_4"]))
+  out.push(WinExeSpec.new("shochu_desktop_test", "shochu/src/dlls/shochu_desktop_test.hln", ["kernel32", "bcrypt", "ole32", "shell32", "shlwapi", "psapi"]))
+  out.push(WinExeSpec.new("shochu_wave8_test", "shochu/src/dlls/shochu_wave8_test.hln", ["kernel32", "crypt32", "iphlpapi", "setupapi", "winhttp"]))
+  out.push(WinExeSpec.new("shochu_vk_compute", "shochu/src/dlls/shochu_vk_compute.hln", k32))
+  out.push(WinExeSpec.new("shochu_vk_triangle", "shochu/src/dlls/shochu_vk_triangle.hln", k32))
+  out.push(WinExeSpec.new("shochu_vk_3d", "shochu/src/dlls/shochu_vk_3d.hln", k32))
+  out.push(WinExeSpec.new("shochu_server_rpc_test", "shochu/src/dlls/shochu_server_rpc_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_dxgi_d3d11_test", "shochu/src/dlls/shochu_dxgi_d3d11_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase1_dll_test", "shochu/src/dlls/shochu_phase1_dll_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase2_nt_test", "shochu/src/dlls/shochu_phase2_nt_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase3_crt_test", "shochu/src/dlls/shochu_phase3_crt_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase4_gfx_test", "shochu/src/dlls/shochu_phase4_gfx_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase5_media_test", "shochu/src/dlls/shochu_phase5_media_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase6_sys_test", "shochu/src/dlls/shochu_phase6_sys_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase7_winrt_web_test", "shochu/src/dlls/shochu_phase7_winrt_web_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_phase8_final_dll_test", "shochu/src/dlls/shochu_phase8_final_dll_test.hln", k32))
+  out.push(WinExeSpec.new("shochu_wave9_test", "shochu/src/dlls/shochu_wave9_test.hln", k32))
+  out.push(WinExeSpec.new("hostname", "shochu/src/programs/hostname.hln", k32))
+  out.push(WinExeSpec.new("whoami", "shochu/src/programs/whoami.hln", k32_adv))
+  out.push(WinExeSpec.new("cmd", "shochu/src/programs/cmd.hln", k32))
+  out.push(WinExeSpec.new("timeout", "shochu/src/programs/timeout.hln", k32))
+  out.push(WinExeSpec.new("where", "shochu/src/programs/where.hln", k32))
+  out.push(WinExeSpec.new("find", "shochu/src/programs/find.hln", k32))
+  out.push(WinExeSpec.new("sort", "shochu/src/programs/sort.hln", k32))
+  out.push(WinExeSpec.new("reg", "shochu/src/programs/reg.hln", k32_adv))
+  out.push(WinExeSpec.new("attrib", "shochu/src/programs/attrib.hln", k32))
+  out.push(WinExeSpec.new("fc", "shochu/src/programs/fc.hln", k32))
+  out.push(WinExeSpec.new("tasklist", "shochu/src/programs/tasklist.hln", k32))
+  out.push(WinExeSpec.new("taskkill", "shochu/src/programs/taskkill.hln", k32))
+  out.push(WinExeSpec.new("xcopy", "shochu/src/programs/xcopy.hln", k32))
+  out.push(WinExeSpec.new("setx", "shochu/src/programs/setx.hln", k32_adv))
+  out.push(WinExeSpec.new("shutdown", "shochu/src/programs/shutdown.hln", k32))
+  out.push(WinExeSpec.new("subst", "shochu/src/programs/subst.hln", k32))
+  out.push(WinExeSpec.new("systeminfo", "shochu/src/programs/systeminfo.hln", k32))
+  out.push(WinExeSpec.new("ipconfig", "shochu/src/programs/ipconfig.hln", ["kernel32", "iphlpapi"]))
+  out.push(WinExeSpec.new("ping", "shochu/src/programs/ping.hln", ["kernel32", "ws2_32", "winmm"]))
+  out.push(WinExeSpec.new("arp", "shochu/src/programs/arp.hln", k32))
+  out.push(WinExeSpec.new("chcp", "shochu/src/programs/chcp.hln", k32))
+  out.push(WinExeSpec.new("eject", "shochu/src/programs/eject.hln", k32))
+  out.push(WinExeSpec.new("expand", "shochu/src/programs/expand.hln", k32))
+  out.push(WinExeSpec.new("findstr", "shochu/src/programs/findstr.hln", k32))
+  out.push(WinExeSpec.new("fsutil", "shochu/src/programs/fsutil.hln", k32))
+  out.push(WinExeSpec.new("netstat", "shochu/src/programs/netstat.hln", k32))
+  out.push(WinExeSpec.new("regini", "shochu/src/programs/regini.hln", k32))
+  out.push(WinExeSpec.new("start", "shochu/src/programs/start.hln", k32))
+  out.push(WinExeSpec.new("winver", "shochu/src/programs/winver.hln", k32))
+  out.push(WinExeSpec.new("cacls", "shochu/src/programs/cacls.hln", k32))
+  out.push(WinExeSpec.new("icacls", "shochu/src/programs/icacls.hln", k32))
+  out.push(WinExeSpec.new("dxdiag", "shochu/src/programs/dxdiag.hln", k32))
+  out.push(WinExeSpec.new("certutil", "shochu/src/programs/certutil.hln", k32))
+  out.push(WinExeSpec.new("cabarc", "shochu/src/programs/cabarc.hln", k32))
+  out.push(WinExeSpec.new("makecab", "shochu/src/programs/makecab.hln", k32))
+  out.push(WinExeSpec.new("extrac32", "shochu/src/programs/extrac32.hln", k32))
+  out.push(WinExeSpec.new("robocopy", "shochu/src/programs/robocopy.hln", k32))
+  out.push(WinExeSpec.new("rundll32", "shochu/src/programs/rundll32.hln", k32))
+  out.push(WinExeSpec.new("regsvr32", "shochu/src/programs/regsvr32.hln", k32))
+  out.push(WinExeSpec.new("sc", "shochu/src/programs/sc.hln", k32_adv))
+  out.push(WinExeSpec.new("net", "shochu/src/programs/net.hln", k32_adv))
+  out.push(WinExeSpec.new("conhost", "shochu/src/programs/conhost.hln", k32))
+  out.push(WinExeSpec.new("wmic", "shochu/src/programs/wmic.hln", k32))
+  out.push(WinExeSpec.new("powershell", "shochu/src/programs/powershell.hln", k32))
+  out.push(WinExeSpec.new("cscript", "shochu/src/programs/cscript.hln", k32))
+  out.push(WinExeSpec.new("wscript", "shochu/src/programs/wscript.hln", k32))
+  out.push(WinExeSpec.new("mshta", "shochu/src/programs/mshta.hln", k32))
+  out.push(WinExeSpec.new("netsh", "shochu/src/programs/netsh.hln", k32))
+  out.push(WinExeSpec.new("schtasks", "shochu/src/programs/schtasks.hln", k32))
+  out.push(WinExeSpec.new("wevtutil", "shochu/src/programs/wevtutil.hln", k32))
+  out.push(WinExeSpec.new("dism", "shochu/src/programs/dism.hln", k32))
+  out.push(WinExeSpec.new("pnputil", "shochu/src/programs/pnputil.hln", k32))
+  out.push(WinExeSpec.new("secedit", "shochu/src/programs/secedit.hln", k32))
+  out.push(WinExeSpec.new("runas", "shochu/src/programs/runas.hln", k32))
+  out.push(WinExeSpec.new("klist", "shochu/src/programs/klist.hln", k32))
+  out.push(WinExeSpec.new("msiexec", "shochu/src/programs/msiexec.hln", k32))
+  out.push(WinExeSpec.new("msidb", "shochu/src/programs/msidb.hln", k32))
+  out.push(WinExeSpec.new("shochumsibuilder", "shochu/src/programs/shochumsibuilder.hln", k32))
+  out.push(WinExeSpec.new("uninstaller", "shochu/src/programs/uninstaller.hln", k32))
+  out.push(WinExeSpec.new("wusa", "shochu/src/programs/wusa.hln", k32))
+  out.push(WinExeSpec.new("sdbinst", "shochu/src/programs/sdbinst.hln", k32))
+  out.push(WinExeSpec.new("aspnet_regiis", "shochu/src/programs/aspnet_regiis.hln", k32))
+  out.push(WinExeSpec.new("dotnetfx35", "shochu/src/programs/dotnetfx35.hln", k32))
+  out.push(WinExeSpec.new("ngen", "shochu/src/programs/ngen.hln", k32))
+  out.push(WinExeSpec.new("regasm", "shochu/src/programs/regasm.hln", k32))
+  out.push(WinExeSpec.new("regsvcs", "shochu/src/programs/regsvcs.hln", k32))
+  out.push(WinExeSpec.new("servicemodelreg", "shochu/src/programs/servicemodelreg.hln", k32))
+  out.push(WinExeSpec.new("services", "shochu/src/programs/services.hln", k32))
+  out.push(WinExeSpec.new("svchost", "shochu/src/programs/svchost.hln", k32))
+  out.push(WinExeSpec.new("rpcss", "shochu/src/programs/rpcss.hln", k32))
+  out.push(WinExeSpec.new("dllhost", "shochu/src/programs/dllhost.hln", k32))
+  out.push(WinExeSpec.new("spoolsv", "shochu/src/programs/spoolsv.hln", k32))
+  out.push(WinExeSpec.new("plugplay", "shochu/src/programs/plugplay.hln", k32))
+  out.push(WinExeSpec.new("termsv", "shochu/src/programs/termsv.hln", k32))
+  out.push(WinExeSpec.new("winmgmt", "shochu/src/programs/winmgmt.hln", k32))
+  out.push(WinExeSpec.new("wuauserv", "shochu/src/programs/wuauserv.hln", k32))
+  out.push(WinExeSpec.new("presentationfontcache", "shochu/src/programs/presentationfontcache.hln", k32))
+  out.push(WinExeSpec.new("lodctr", "shochu/src/programs/lodctr.hln", k32))
+  out.push(WinExeSpec.new("unlodctr", "shochu/src/programs/unlodctr.hln", k32))
+  out.push(WinExeSpec.new("mofcomp", "shochu/src/programs/mofcomp.hln", k32))
+  out.push(WinExeSpec.new("msinfo32", "shochu/src/programs/msinfo32.hln", k32))
+  out.push(WinExeSpec.new("getminidump", "shochu/src/programs/getminidump.hln", k32))
+  out.push(WinExeSpec.new("icinfo", "shochu/src/programs/icinfo.hln", k32))
+  out.push(WinExeSpec.new("belauncher", "shochu/src/programs/belauncher.hln", k32))
+  out.push(WinExeSpec.new("dplaysvr", "shochu/src/programs/dplaysvr.hln", k32))
+  out.push(WinExeSpec.new("dpnsvr", "shochu/src/programs/dpnsvr.hln", k32))
+  out.push(WinExeSpec.new("dpvsetup", "shochu/src/programs/dpvsetup.hln", k32))
+  out.push(WinExeSpec.new("rundll16", "shochu/src/programs/rundll16.hln", k32))
+  out.push(WinExeSpec.new("winhelp16", "shochu/src/programs/winhelp16.hln", k32))
+  out.push(WinExeSpec.new("winoldap16", "shochu/src/programs/winoldap16.hln", k32))
+  out.push(WinExeSpec.new("shochuvdm", "shochu/src/programs/shochuvdm.hln", k32))
+  out.push(WinExeSpec.new("explorer", "shochu/src/programs/explorer.hln", k32))
+  out.push(WinExeSpec.new("control", "shochu/src/programs/control.hln", k32))
+  out.push(WinExeSpec.new("regedit", "shochu/src/programs/regedit.hln", k32))
+  out.push(WinExeSpec.new("taskmgr", "shochu/src/programs/taskmgr.hln", k32))
+  out.push(WinExeSpec.new("notepad", "shochu/src/programs/notepad.hln", k32))
+  out.push(WinExeSpec.new("wordpad", "shochu/src/programs/wordpad.hln", k32))
+  out.push(WinExeSpec.new("write", "shochu/src/programs/write.hln", k32))
+  out.push(WinExeSpec.new("clock", "shochu/src/programs/clock.hln", k32))
+  out.push(WinExeSpec.new("progman", "shochu/src/programs/progman.hln", k32))
+  out.push(WinExeSpec.new("oleview", "shochu/src/programs/oleview.hln", k32))
+  out.push(WinExeSpec.new("hh", "shochu/src/programs/hh.hln", k32))
+  out.push(WinExeSpec.new("winhlp32", "shochu/src/programs/winhlp32.hln", k32))
+  out.push(WinExeSpec.new("iexplore", "shochu/src/programs/iexplore.hln", k32))
+  out.push(WinExeSpec.new("wmplayer", "shochu/src/programs/wmplayer.hln", k32))
+  out.push(WinExeSpec.new("view", "shochu/src/programs/view.hln", k32))
+  out.push(WinExeSpec.new("tabtip", "shochu/src/programs/tabtip.hln", k32))
+  out.push(WinExeSpec.new("shochubrowser", "shochu/src/programs/shochubrowser.hln", k32))
+  out.push(WinExeSpec.new("shochucfg", "shochu/src/programs/shochucfg.hln", k32))
+  out.push(WinExeSpec.new("shochuconsole", "shochu/src/programs/shochuconsole.hln", k32))
+  out.push(WinExeSpec.new("shochudbg", "shochu/src/programs/shochudbg.hln", k32))
+  out.push(WinExeSpec.new("shochudevice", "shochu/src/programs/shochudevice.hln", k32))
+  out.push(WinExeSpec.new("shochufile", "shochu/src/programs/shochufile.hln", k32))
+  out.push(WinExeSpec.new("shochumenubuilder", "shochu/src/programs/shochumenubuilder.hln", k32))
+  out.push(WinExeSpec.new("shochumine", "shochu/src/programs/shochumine.hln", k32))
+  out.push(WinExeSpec.new("shochutest", "shochu/src/programs/shochutest.hln", k32))
+  out
+end
+
