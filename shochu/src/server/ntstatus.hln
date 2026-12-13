@@ -42,6 +42,9 @@ const ticks_1601_to_1970: I64 = 116444736000000000
 const timeout_infinite: I64 = 9223372036854775807
 
 const clock_realtime: I32 = 0
+@[cfg(os = "freebsd")]
+const clock_monotonic: I32 = 4
+@[cfg(not(os = "freebsd"))]
 const clock_monotonic: I32 = 1
 
 @[repr(C)]

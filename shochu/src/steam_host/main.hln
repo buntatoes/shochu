@@ -1,0 +1,605 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 buntatoes
+#
+# Clean-room Linux x86_64 host Steam client RPC helper (`shochu-steam-host`).
+#
+# Loaded on FreeBSD under Linuxulator by `steam_bridge.hln` so native FreeBSD
+# Shochu processes can call the user's already-installed Linux `steamclient.so`
+# across a local socketpair boundary. Zero proprietary SDK headers or code.
+
+global_asm("
+.section .text
+.globl _start
+_start:
+  xorq %rbp, %rbp
+  movq (%rsp), %rsi
+  leaq 8(%rsp), %rdx
+  andq $-16, %rsp
+  leaq main(%rip), %rdi
+  xorl %ecx, %ecx
+  xorl %r8d, %r8d
+  xorl %r9d, %r9d
+  call __libc_start_main@PLT
+  hlt
+
+.globl shochu_host_do_call
+shochu_host_do_call:
+  pushq %rbp
+  movq %rsp, %rbp
+  subq $32, %rsp
+  movq 40(%rdx), %rax
+  movq %rax, 0(%rsp)
+  movq 48(%rdx), %rax
+  movq %rax, 8(%rsp)
+  movq 56(%rdx), %rax
+  movq %rax, 16(%rsp)
+  movq %rdi, %r11
+  movq %rsi, %rdi
+  movsd 0(%rcx), %xmm0
+  movsd 8(%rcx), %xmm1
+  movsd 16(%rcx), %xmm2
+  movsd 24(%rcx), %xmm3
+  movq 0(%rdx), %rsi
+  movq 8(%rdx), %r10
+  movq 16(%rdx), %rcx
+  movq 24(%rdx), %r8
+  movq 32(%rdx), %r9
+  movq %r10, %rdx
+  callq *%r11
+  leave
+  retq
+")
+
+extern "C" def shochu_host_do_call(fn_addr: Ptr[Void], real_obj: Ptr[Void], args: Ptr[U64], fargs: Ptr[U64]) -> U64
+
+extern "C" def dlopen(filename: Ptr[U8]?, flags: I32) -> Ptr[Void]?
+extern "C" def dlsym(handle: Ptr[Void]?, symbol: Ptr[U8]) -> Ptr[Void]?
+extern "C" def pipe2(fds: Ptr[I32], flags: I32) -> I32
+extern "C" def read(fd: I32, buf: Ptr[U8], count: Usize) -> Isize
+extern "C" def write(fd: I32, buf: Ptr[U8], count: Usize) -> Isize
+extern "C" def close(fd: I32) -> I32
+extern "C" def _exit(status: I32) -> Void
+
+const rpc_fd: I32 = 3
+const rtld_now: I32 = 2
+const linux_o_nonblock: I32 = 0x800
+const max_objs: Usize = 512
+const arg_slot_cap: Usize = 4096
+const max_payload: Usize = 32768
+
+const op_create_interface: U32 = 1
+const op_create_pipe: U32 = 2
+const op_release_pipe: U32 = 3
+const op_connect_global_user: U32 = 4
+const op_create_global_user: U32 = 5
+const op_create_local_user: U32 = 6
+const op_release_user: U32 = 7
+const op_b_connected: U32 = 8
+const op_b_logged_on: U32 = 9
+const op_log_on: U32 = 10
+const op_log_off: U32 = 11
+const op_run_callbacks: U32 = 12
+const op_release_tls: U32 = 13
+const op_b_get_callback: U32 = 14
+const op_free_last_callback: U32 = 15
+const op_get_api_call_result: U32 = 16
+const op_client_get3: U32 = 17
+const op_client_get2_slot9: U32 = 18
+const op_client_create_pipe: U32 = 19
+const op_client_connect_user: U32 = 20
+const op_client_set_warning_hook: U32 = 21
+const op_vcall: U32 = 22
+
+@[repr(C)]
+struct CallbackMsg
+  h_steam_user: I32
+  i_callback: I32
+  pub_param: Ptr[U8]?
+  cub_param: I32
+  pad0: I32
+end
+
+@[repr(C)]
+struct RpcReq
+  op: U32
+  flags: U32
+  obj_id: U64
+  slot: U32
+  data_len: U32
+  args: StaticArray[U64, 8]
+  ptr_lens: StaticArray[U32, 8]
+  farg0: U64
+  farg1: U64
+end
+
+@[repr(C)]
+struct RpcResp
+  ret_u64: U64
+  extra0: I32
+  extra1: I32
+  extra2: U32
+  out_ptr_mask: U32
+  data_len: U32
+  reserved: U32
+end
+
+@[repr(C)]
+struct ReadyMsg
+  magic: U32
+  ok: U32
+end
+
+g_dl: Ptr[Void]? = nil
+g_create_interface: Ptr[Void]? = nil
+g_b_get_callback: Ptr[Void]? = nil
+g_free_last_callback: Ptr[Void]? = nil
+g_get_api_call_result: Ptr[Void]? = nil
+g_release_tls: Ptr[Void]? = nil
+g_create_pipe: Ptr[Void]? = nil
+g_release_pipe: Ptr[Void]? = nil
+g_connect_global_user: Ptr[Void]? = nil
+g_create_global_user: Ptr[Void]? = nil
+g_create_local_user: Ptr[Void]? = nil
+g_release_user: Ptr[Void]? = nil
+g_b_connected: Ptr[Void]? = nil
+g_b_logged_on: Ptr[Void]? = nil
+g_log_on: Ptr[Void]? = nil
+g_log_off: Ptr[Void]? = nil
+g_run_callbacks: Ptr[Void]? = nil
+
+g_objs: StaticArray[Ptr[Void]?, 512] = StaticArray[Ptr[Void]?, 512].zero()
+g_obj_count: Usize = 0
+g_probe_fds: StaticArray[I32, 2] = StaticArray[I32, 2].zero()
+
+g_req_payload: StaticArray[U8, 32768] = StaticArray[U8, 32768].zero()
+g_resp_payload: StaticArray[U8, 32768] = StaticArray[U8, 32768].zero()
+g_arg_bufs: StaticArray[U8, 32768] = StaticArray[U8, 32768].zero()
+g_orig_bufs: StaticArray[U8, 32768] = StaticArray[U8, 32768].zero()
+g_probe_tmp: StaticArray[U8, 512] = StaticArray[U8, 512].zero()
+
+def copy_mem(dst: Ptr[U8], src: Ptr[U8], len: Usize) -> Void
+  i: Usize = 0
+  while i < len
+    dst[i] = src[i]
+    i += 1
+  end
+end
+
+def zero_mem(dst: Ptr[U8], len: Usize) -> Void
+  i: Usize = 0
+  while i < len
+    dst[i] = 0
+    i += 1
+  end
+end
+
+def mem_equal(a: Ptr[U8], b: Ptr[U8], len: Usize) -> Bool
+  i: Usize = 0
+  while i < len
+    if a[i] != b[i]
+      return false
+    end
+    i += 1
+  end
+  true
+end
+
+def read_exact(fd: I32, dst: Ptr[U8], len: Usize) -> Bool
+  off: Usize = 0
+  while off < len
+    p = bitcast[Ptr[U8]](bitcast[Usize](dst) + off)
+    n = read(fd, p, len - off)
+    if n <= 0
+      return false
+    end
+    off += n.to_usize
+  end
+  true
+end
+
+def write_all(fd: I32, src: Ptr[U8], len: Usize) -> Bool
+  off: Usize = 0
+  while off < len
+    p = bitcast[Ptr[U8]](bitcast[Usize](src) + off)
+    n = write(fd, p, len - off)
+    if n <= 0
+      return false
+    end
+    off += n.to_usize
+  end
+  true
+end
+
+def register_obj(raw: Ptr[Void]?) -> U64
+  if raw == nil
+    return 0
+  end
+  r_addr = bitcast[Usize](raw)
+  i: Usize = 0
+  while i < g_obj_count
+    if bitcast[Usize](g_objs[i]) == r_addr
+      return (i + 1).to_u64
+    end
+    i += 1
+  end
+  if g_obj_count >= max_objs
+    return 0
+  end
+  idx = g_obj_count
+  g_obj_count += 1
+  g_objs[idx] = raw
+  (idx + 1).to_u64
+end
+
+def get_obj(id: U64) -> Ptr[Void]?
+  if id == 0
+    return nil
+  end
+  idx = (id - 1).to_usize
+  if idx >= g_obj_count
+    return nil
+  end
+  g_objs[idx]
+end
+
+def is_known_obj(addr: U64) -> Bool
+  i: Usize = 0
+  while i < g_obj_count
+    if bitcast[Usize](g_objs[i]).to_u64 == addr
+      return true
+    end
+    i += 1
+  end
+  false
+end
+
+def real_vtable_slot(real_obj: Ptr[Void], slot: Usize) -> Ptr[Void]
+  vt = bitcast[Ptr[Ptr[Usize]]](real_obj).*
+  bitcast[Ptr[Void]](vt[slot])
+end
+
+def try_probe_ret_cstr(ret_u64: U64, out_buf: Ptr[U8], out_cap: Usize) -> U32
+  if ret_u64 < 0x100000000 or (ret_u64 >> 47) != 0 or is_known_obj(ret_u64)
+    return 0
+  end
+  if g_probe_fds[0] < 0 or g_probe_fds[1] < 0
+    return 0
+  end
+  page_rem: Usize = 4096 - (ret_u64.to_usize & 0xFFF)
+  probe_len = page_rem
+  if probe_len > 512
+    probe_len = 512
+  end
+  if probe_len == 0
+    return 0
+  end
+  wrote = write(g_probe_fds[1], bitcast[Ptr[U8]](ret_u64.to_usize), probe_len)
+  if wrote <= 0
+    return 0
+  end
+  n = read(g_probe_fds[0], &g_probe_tmp[0], wrote.to_usize)
+  if n <= 0
+    return 0
+  end
+  avail = n.to_usize
+  i: Usize = 0
+  found_nul = false
+  while i < avail
+    b = g_probe_tmp[i]
+    if b == 0
+      found_nul = true
+      break
+    end
+    if b < 32 and b != 9 and b != 10 and b != 13
+      return 0
+    end
+    i += 1
+  end
+  if !found_nul
+    return 0
+  end
+  slen = i + 1
+  if slen > out_cap
+    return 0
+  end
+  copy_mem(out_buf, &g_probe_tmp[0], slen)
+  slen.to_u32
+end
+
+def send_reply(resp: Ptr[RpcResp], payload: Ptr[U8], plen: Usize) -> Bool
+  if !write_all(rpc_fd, bitcast[Ptr[U8]](resp), sizeof[RpcResp]())
+    return false
+  end
+  if plen > 0
+    return write_all(rpc_fd, payload, plen)
+  end
+  true
+end
+
+def handle_request(req: Ptr[RpcReq]) -> Bool
+  resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+  op = req.op
+
+  if op == op_create_interface
+    if g_create_interface != nil and req.data_len > 0
+      g_req_payload[req.data_len.to_usize - 1] = 0
+      rc: I32 = 0
+      f = bitcast[@[nogc] Fn(Ptr[U8], Ptr[I32]?) -> Ptr[Void]?](g_create_interface)
+      raw = f(&g_req_payload[0], &rc)
+      resp.ret_u64 = register_obj(raw)
+      resp.extra0 = rc
+    else
+      resp.extra0 = 1
+    end
+  elsif op == op_create_pipe
+    if g_create_pipe != nil
+      resp.ret_u64 = bitcast[@[nogc] Fn() -> I32](g_create_pipe)().to_u64
+    end
+  elsif op == op_release_pipe
+    if g_release_pipe != nil
+      resp.ret_u64 = bitcast[@[nogc] Fn(I32) -> U8](g_release_pipe)(req.args[0].to_i32).to_u64
+    end
+  elsif op == op_connect_global_user
+    if g_connect_global_user != nil
+      resp.ret_u64 = bitcast[@[nogc] Fn(I32) -> I32](g_connect_global_user)(req.args[0].to_i32).to_u64
+    end
+  elsif op == op_create_global_user
+    if g_create_global_user != nil
+      p = req.args[0].to_i32
+      u = bitcast[@[nogc] Fn(Ptr[I32]?) -> I32](g_create_global_user)(&p)
+      resp.ret_u64 = u.to_u64
+      resp.extra1 = p
+    end
+  elsif op == op_create_local_user
+    if g_create_local_user != nil
+      p = req.args[0].to_i32
+      u = bitcast[@[nogc] Fn(Ptr[I32]?, I32) -> I32](g_create_local_user)(&p, req.args[1].to_i32)
+      resp.ret_u64 = u.to_u64
+      resp.extra1 = p
+    end
+  elsif op == op_release_user
+    if g_release_user != nil
+      bitcast[@[nogc] Fn(I32, I32) -> Void](g_release_user)(req.args[0].to_i32, req.args[1].to_i32)
+    end
+  elsif op == op_b_connected
+    if g_b_connected != nil
+      resp.ret_u64 = bitcast[@[nogc] Fn(I32, I32) -> U8](g_b_connected)(req.args[0].to_i32, req.args[1].to_i32).to_u64
+    end
+  elsif op == op_b_logged_on
+    if g_b_logged_on != nil
+      resp.ret_u64 = bitcast[@[nogc] Fn(I32, I32) -> U8](g_b_logged_on)(req.args[0].to_i32, req.args[1].to_i32).to_u64
+    end
+  elsif op == op_log_on
+    if g_log_on != nil
+      bitcast[@[nogc] Fn(I32, I32, U64) -> Void](g_log_on)(req.args[0].to_i32, req.args[1].to_i32, req.args[2])
+    end
+  elsif op == op_log_off
+    if g_log_off != nil
+      bitcast[@[nogc] Fn(I32, I32) -> Void](g_log_off)(req.args[0].to_i32, req.args[1].to_i32)
+    end
+  elsif op == op_run_callbacks
+    if g_run_callbacks != nil
+      bitcast[@[nogc] Fn(I32, I32) -> Void](g_run_callbacks)(req.args[0].to_i32, req.args[1].to_i32)
+    end
+  elsif op == op_release_tls
+    if g_release_tls != nil
+      bitcast[@[nogc] Fn(I32) -> Void](g_release_tls)(req.args[0].to_i32)
+    end
+  elsif op == op_b_get_callback
+    if g_b_get_callback != nil
+      msg = CallbackMsg { h_steam_user: 0, i_callback: 0, pub_param: nil, cub_param: 0, pad0: 0 }
+      ok = bitcast[@[nogc] Fn(I32, Ptr[CallbackMsg]) -> U8](g_b_get_callback)(req.args[0].to_i32, &msg)
+      resp.ret_u64 = ok.to_u64
+      if ok != 0
+        resp.extra0 = msg.h_steam_user
+        resp.extra1 = msg.i_callback
+        resp.extra2 = msg.cub_param.to_u32
+        if msg.pub_param != nil and msg.cub_param > 0 and msg.cub_param.to_usize <= max_payload
+          copy_mem(&g_resp_payload[0], bitcast[Ptr[U8]](msg.pub_param), msg.cub_param.to_usize)
+          resp.data_len = msg.cub_param.to_u32
+        end
+      end
+    end
+  elsif op == op_free_last_callback
+    if g_free_last_callback != nil
+      bitcast[@[nogc] Fn(I32) -> Void](g_free_last_callback)(req.args[0].to_i32)
+    end
+  elsif op == op_get_api_call_result
+    if g_get_api_call_result != nil
+      cub = req.args[2].to_i32
+      if cub > 0 and cub.to_usize <= max_payload
+        zero_mem(&g_resp_payload[0], cub.to_usize)
+        failed: U8 = 0
+        f = bitcast[@[nogc] Fn(I32, U64, Ptr[Void]?, I32, I32, Ptr[U8]?) -> U8](g_get_api_call_result)
+        ok = f(req.args[0].to_i32, req.args[1], bitcast[Ptr[Void]?](&g_resp_payload[0]), cub, req.args[3].to_i32, &failed)
+        resp.ret_u64 = ok.to_u64
+        resp.extra0 = failed.to_i32
+        if ok != 0
+          resp.data_len = cub.to_u32
+        end
+      end
+    end
+  elsif op == op_client_get3
+    obj_opt = get_obj(req.obj_id)
+    if obj_opt != nil and req.data_len > 0
+      obj = bitcast[Ptr[Void]](obj_opt)
+      g_req_payload[req.data_len.to_usize - 1] = 0
+      fn_addr = real_vtable_slot(obj, req.slot.to_usize)
+      f = bitcast[@[nogc] Fn(Ptr[Void], I32, I32, Ptr[U8]?) -> Ptr[Void]?](fn_addr)
+      raw = f(obj, req.args[0].to_i32, req.args[1].to_i32, &g_req_payload[0])
+      resp.ret_u64 = register_obj(raw)
+    end
+  elsif op == op_client_get2_slot9
+    obj_opt = get_obj(req.obj_id)
+    if obj_opt != nil and req.data_len > 0
+      obj = bitcast[Ptr[Void]](obj_opt)
+      g_req_payload[req.data_len.to_usize - 1] = 0
+      fn_addr = real_vtable_slot(obj, 9)
+      f = bitcast[@[nogc] Fn(Ptr[Void], I32, Ptr[U8]?) -> Ptr[Void]?](fn_addr)
+      raw = f(obj, req.args[0].to_i32, &g_req_payload[0])
+      resp.ret_u64 = register_obj(raw)
+    end
+  elsif op == op_client_create_pipe
+    obj_opt = get_obj(req.obj_id)
+    if obj_opt != nil
+      obj = bitcast[Ptr[Void]](obj_opt)
+      fn_addr = real_vtable_slot(obj, 0)
+      resp.ret_u64 = bitcast[@[nogc] Fn(Ptr[Void]) -> I32](fn_addr)(obj).to_u64
+    end
+  elsif op == op_client_connect_user
+    obj_opt = get_obj(req.obj_id)
+    if obj_opt != nil
+      obj = bitcast[Ptr[Void]](obj_opt)
+      fn_addr = real_vtable_slot(obj, 2)
+      resp.ret_u64 = bitcast[@[nogc] Fn(Ptr[Void], I32) -> I32](fn_addr)(obj, req.args[0].to_i32).to_u64
+    end
+  elsif op == op_client_set_warning_hook
+    obj_opt = get_obj(req.obj_id)
+    if obj_opt != nil
+      obj = bitcast[Ptr[Void]](obj_opt)
+      fn_addr = real_vtable_slot(obj, req.slot.to_usize)
+      bitcast[@[nogc] Fn(Ptr[Void], Ptr[Void]?) -> Void](fn_addr)(obj, nil)
+    end
+  elsif op == op_vcall
+    obj_opt = get_obj(req.obj_id)
+    if obj_opt != nil
+      obj = bitcast[Ptr[Void]](obj_opt)
+      fn_addr = real_vtable_slot(obj, req.slot.to_usize)
+      c_args = StaticArray[U64, 8].zero()
+      fargs = StaticArray[U64, 4].zero()
+      fargs[0] = req.farg0
+      fargs[1] = req.farg1
+
+      in_off: Usize = 0
+      ai: Usize = 0
+      while ai < 8
+        plen = req.ptr_lens[ai].to_usize
+        if plen > 0 and plen <= arg_slot_cap and in_off + plen <= req.data_len.to_usize
+          abuf = bitcast[Ptr[U8]](bitcast[Usize](&g_arg_bufs[0]) + ai * arg_slot_cap)
+          obuf = bitcast[Ptr[U8]](bitcast[Usize](&g_orig_bufs[0]) + ai * arg_slot_cap)
+          src = bitcast[Ptr[U8]](bitcast[Usize](&g_req_payload[0]) + in_off)
+          copy_mem(abuf, src, plen)
+          copy_mem(obuf, src, plen)
+          c_args[ai] = bitcast[Usize](abuf).to_u64
+          in_off += plen
+        else
+          c_args[ai] = req.args[ai]
+        end
+        ai += 1
+      end
+
+      ret = shochu_host_do_call(fn_addr, obj, &c_args[0], &fargs[0])
+      resp.ret_u64 = ret
+
+      out_off: Usize = 0
+      mask: U32 = 0
+      ai = 0
+      while ai < 8
+        plen = req.ptr_lens[ai].to_usize
+        if plen > 0 and plen <= arg_slot_cap and out_off + plen <= max_payload
+          abuf = bitcast[Ptr[U8]](bitcast[Usize](&g_arg_bufs[0]) + ai * arg_slot_cap)
+          obuf = bitcast[Ptr[U8]](bitcast[Usize](&g_orig_bufs[0]) + ai * arg_slot_cap)
+          if !mem_equal(abuf, obuf, plen)
+            mask |= (1 << ai.to_u32)
+            copy_mem(bitcast[Ptr[U8]](bitcast[Usize](&g_resp_payload[0]) + out_off), abuf, plen)
+            out_off += plen
+          end
+        end
+        ai += 1
+      end
+      resp.out_ptr_mask = mask
+
+      if (req.flags & 1) == 0 and out_off < max_payload
+        slen = try_probe_ret_cstr(ret, bitcast[Ptr[U8]](bitcast[Usize](&g_resp_payload[0]) + out_off), max_payload - out_off)
+        if slen > 0
+          resp.extra1 = 1
+          resp.extra2 = slen
+          out_off += slen.to_usize
+        end
+      end
+      resp.data_len = out_off.to_u32
+    end
+  end
+
+  send_reply(&resp, &g_resp_payload[0], resp.data_len.to_usize)
+end
+
+@[export("main")]
+def main(argc: I32, argv: Ptr[Ptr[U8]]) -> I32
+  ready = ReadyMsg { magic: 0x53485354, ok: 0 }
+  if argc < 2
+    _ = write_all(rpc_fd, bitcast[Ptr[U8]](&ready), sizeof[ReadyMsg]())
+    _exit(1)
+  end
+  so_path = argv[1]
+  dl = dlopen(bitcast[Ptr[U8]?](so_path), rtld_now)
+  if dl == nil
+    _ = write_all(rpc_fd, bitcast[Ptr[U8]](&ready), sizeof[ReadyMsg]())
+    _exit(1)
+  end
+
+  g_dl = dl
+  g_create_interface = dlsym(dl, "CreateInterface".cstr)
+  g_b_get_callback = dlsym(dl, "Steam_BGetCallback".cstr)
+  g_free_last_callback = dlsym(dl, "Steam_FreeLastCallback".cstr)
+  g_get_api_call_result = dlsym(dl, "Steam_GetAPICallResult".cstr)
+  g_release_tls = dlsym(dl, "Steam_ReleaseThreadLocalMemory".cstr)
+  g_create_pipe = dlsym(dl, "Steam_CreateSteamPipe".cstr)
+  g_release_pipe = dlsym(dl, "Steam_BReleaseSteamPipe".cstr)
+  g_connect_global_user = dlsym(dl, "Steam_ConnectToGlobalUser".cstr)
+  g_create_global_user = dlsym(dl, "Steam_CreateGlobalUser".cstr)
+  g_create_local_user = dlsym(dl, "Steam_CreateLocalUser".cstr)
+  g_release_user = dlsym(dl, "Steam_ReleaseUser".cstr)
+  g_b_connected = dlsym(dl, "Steam_BConnected".cstr)
+  g_b_logged_on = dlsym(dl, "Steam_BLoggedOn".cstr)
+  g_log_on = dlsym(dl, "Steam_LogOn".cstr)
+  g_log_off = dlsym(dl, "Steam_LogOff".cstr)
+  g_run_callbacks = dlsym(dl, "Steam_RunCallbacks".cstr)
+
+  if g_create_interface == nil
+    _ = write_all(rpc_fd, bitcast[Ptr[U8]](&ready), sizeof[ReadyMsg]())
+    _exit(1)
+  end
+
+  if pipe2(&g_probe_fds[0], linux_o_nonblock) != 0
+    g_probe_fds[0] = -1
+    g_probe_fds[1] = -1
+  end
+
+  ready.ok = 1
+  if !write_all(rpc_fd, bitcast[Ptr[U8]](&ready), sizeof[ReadyMsg]())
+    _exit(1)
+  end
+
+  req = RpcReq {
+    op: 0,
+    flags: 0,
+    obj_id: 0,
+    slot: 0,
+    data_len: 0,
+    args: StaticArray[U64, 8].zero(),
+    ptr_lens: StaticArray[U32, 8].zero(),
+    farg0: 0,
+    farg1: 0
+  }
+  while read_exact(rpc_fd, bitcast[Ptr[U8]](&req), sizeof[RpcReq]())
+    if req.data_len.to_usize > max_payload
+      break
+    end
+    if req.data_len > 0
+      if !read_exact(rpc_fd, &g_req_payload[0], req.data_len.to_usize)
+        break
+      end
+    end
+    if !handle_request(&req)
+      break
+    end
+  end
+
+  if g_probe_fds[0] >= 0
+    _ = close(g_probe_fds[0])
+    _ = close(g_probe_fds[1])
+  end
+  _exit(0)
+  0
+end

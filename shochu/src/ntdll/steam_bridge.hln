@@ -68,6 +68,78 @@ g_hmodule_base: Usize = 0
 g_hmodule_size: Usize = 0x10000
 g_export_addrs: StaticArray[Usize, 20] = StaticArray[Usize, 20].zero()
 
+const rpc_max_payload: Usize = 32768
+const rpc_arg_cap: Usize = 4096
+const rpc_op_create_interface: U32 = 1
+const rpc_op_create_pipe: U32 = 2
+const rpc_op_release_pipe: U32 = 3
+const rpc_op_connect_global_user: U32 = 4
+const rpc_op_create_global_user: U32 = 5
+const rpc_op_create_local_user: U32 = 6
+const rpc_op_release_user: U32 = 7
+const rpc_op_b_connected: U32 = 8
+const rpc_op_b_logged_on: U32 = 9
+const rpc_op_log_on: U32 = 10
+const rpc_op_log_off: U32 = 11
+const rpc_op_run_callbacks: U32 = 12
+const rpc_op_release_tls: U32 = 13
+const rpc_op_b_get_callback: U32 = 14
+const rpc_op_free_last_callback: U32 = 15
+const rpc_op_get_api_call_result: U32 = 16
+const rpc_op_client_get3: U32 = 17
+const rpc_op_client_get2_slot9: U32 = 18
+const rpc_op_client_create_pipe: U32 = 19
+const rpc_op_client_connect_user: U32 = 20
+const rpc_op_client_set_warning_hook: U32 = 21
+const rpc_op_vcall: U32 = 22
+
+@[repr(C)]
+struct DlInfo
+  dli_fname: Ptr[U8]?
+  dli_fbase: Ptr[Void]?
+  dli_sname: Ptr[U8]?
+  dli_saddr: Ptr[Void]?
+end
+
+@[repr(C)]
+struct RpcReq
+  op: U32
+  flags: U32
+  obj_id: U64
+  slot: U32
+  data_len: U32
+  args: StaticArray[U64, 8]
+  ptr_lens: StaticArray[U32, 8]
+  farg0: U64
+  farg1: U64
+end
+
+@[repr(C)]
+struct RpcResp
+  ret_u64: U64
+  extra0: I32
+  extra1: I32
+  extra2: U32
+  out_ptr_mask: U32
+  data_len: U32
+  reserved: U32
+end
+
+@[repr(C)]
+struct ReadyMsg
+  magic: U32
+  ok: U32
+end
+
+g_rpc_fd: I32 = -1
+g_rpc_pid: I32 = -1
+g_rpc_lock: U32 = 0
+g_rpc_in_buf: StaticArray[U8, 32768] = StaticArray[U8, 32768].zero()
+g_rpc_out_buf: StaticArray[U8, 32768] = StaticArray[U8, 32768].zero()
+g_cb_data_buf: StaticArray[U8, 4096] = StaticArray[U8, 4096].zero()
+g_ret_str_ring: StaticArray[U8, 16384] = StaticArray[U8, 16384].zero()
+g_ret_str_idx: Usize = 0
+
 @[nogc]
 def trace_enabled() -> Bool
   u.getenv("SHOCHU_TRACE_STEAM".cstr) != nil
@@ -357,7 +429,21 @@ shochu_steam_misc_stubs:
 .set _ms_i, _ms_i + 1
 .endr
 
+.section .data
+.p2align 2
+.Lshochu_rpc_flag:
+  .long 0
+
+.section .text
+.p2align 4
+.globl shochu_steam_enable_rpc
+shochu_steam_enable_rpc:
+  movl $1, .Lshochu_rpc_flag(%rip)
+  retq
+
 .Lshochu_trampoline_std:
+  cmpl $0, .Lshochu_rpc_flag(%rip)
+  jne .Lshochu_rpc_std
   pushq %rbp
   movq %rsp, %rbp
   pushq %rdi
@@ -411,6 +497,8 @@ shochu_steam_misc_stubs:
   retq
 
 .Lshochu_trampoline_sret8:
+  cmpl $0, .Lshochu_rpc_flag(%rip)
+  jne .Lshochu_rpc_sret8
   pushq %rbp
   movq %rsp, %rbp
   pushq %rdi
@@ -474,7 +562,454 @@ shochu_steam_misc_stubs:
   call shochu_steam_client_misc_dispatch@PLT
   addq $40, %rsp
   retq
+
+.Lshochu_rpc_std:
+  pushq %rbp
+  movq %rsp, %rbp
+  pushq %rdi
+  pushq %rsi
+  subq $256, %rsp
+  movdqu %xmm6, 96(%rsp)
+  movdqu %xmm7, 112(%rsp)
+  movdqu %xmm8, 128(%rsp)
+  movdqu %xmm9, 144(%rsp)
+  movdqu %xmm10, 160(%rsp)
+  movdqu %xmm11, 176(%rsp)
+  movdqu %xmm12, 192(%rsp)
+  movdqu %xmm13, 208(%rsp)
+  movdqu %xmm14, 224(%rsp)
+  movdqu %xmm15, 240(%rsp)
+  movq %rdx, 0(%rsp)
+  movq %r8, 8(%rsp)
+  movq %r9, 16(%rsp)
+  movq 48(%rbp), %r10
+  movq %r10, 24(%rsp)
+  movq 56(%rbp), %r10
+  movq %r10, 32(%rsp)
+  movq 64(%rbp), %r10
+  movq %r10, 40(%rsp)
+  movq 72(%rbp), %r10
+  movq %r10, 48(%rsp)
+  movq 80(%rbp), %r10
+  movq %r10, 56(%rsp)
+  movsd %xmm1, 64(%rsp)
+  movsd %xmm2, 72(%rsp)
+  movq %rcx, %rdi
+  movq %rax, %rsi
+  leaq 0(%rsp), %rdx
+  leaq 64(%rsp), %rcx
+  call shochu_steam_rpc_std_dispatch@PLT
+  movdqu 96(%rsp), %xmm6
+  movdqu 112(%rsp), %xmm7
+  movdqu 128(%rsp), %xmm8
+  movdqu 144(%rsp), %xmm9
+  movdqu 160(%rsp), %xmm10
+  movdqu 176(%rsp), %xmm11
+  movdqu 192(%rsp), %xmm12
+  movdqu 208(%rsp), %xmm13
+  movdqu 224(%rsp), %xmm14
+  movdqu 240(%rsp), %xmm15
+  addq $256, %rsp
+  popq %rsi
+  popq %rdi
+  popq %rbp
+  retq
+
+.Lshochu_rpc_sret8:
+  pushq %rbp
+  movq %rsp, %rbp
+  pushq %rdi
+  pushq %rsi
+  subq $256, %rsp
+  movdqu %xmm6, 96(%rsp)
+  movdqu %xmm7, 112(%rsp)
+  movdqu %xmm8, 128(%rsp)
+  movdqu %xmm9, 144(%rsp)
+  movdqu %xmm10, 160(%rsp)
+  movdqu %xmm11, 176(%rsp)
+  movdqu %xmm12, 192(%rsp)
+  movdqu %xmm13, 208(%rsp)
+  movdqu %xmm14, 224(%rsp)
+  movdqu %xmm15, 240(%rsp)
+  movq %rdx, 80(%rsp)
+  movq %r8, 0(%rsp)
+  movq %r9, 8(%rsp)
+  movq 48(%rbp), %r10
+  movq %r10, 16(%rsp)
+  movq 56(%rbp), %r10
+  movq %r10, 24(%rsp)
+  movq 64(%rbp), %r10
+  movq %r10, 32(%rsp)
+  movq 72(%rbp), %r10
+  movq %r10, 40(%rsp)
+  movq 80(%rbp), %r10
+  movq %r10, 48(%rsp)
+  movq 88(%rbp), %r10
+  movq %r10, 56(%rsp)
+  movq %rcx, %rdi
+  movq %rax, %rsi
+  leaq 0(%rsp), %rdx
+  call shochu_steam_rpc_sret8_dispatch@PLT
+  movq 80(%rsp), %rcx
+  movq %rax, (%rcx)
+  movq %rcx, %rax
+  movdqu 96(%rsp), %xmm6
+  movdqu 112(%rsp), %xmm7
+  movdqu 128(%rsp), %xmm8
+  movdqu 144(%rsp), %xmm9
+  movdqu 160(%rsp), %xmm10
+  movdqu 176(%rsp), %xmm11
+  movdqu 192(%rsp), %xmm12
+  movdqu 208(%rsp), %xmm13
+  movdqu 224(%rsp), %xmm14
+  movdqu 240(%rsp), %xmm15
+  addq $256, %rsp
+  popq %rsi
+  popq %rdi
+  popq %rbp
+  retq
 ")
+
+@[cfg(arch = "x86_64")]
+extern "C" def shochu_steam_enable_rpc() -> Void
+@[cfg(not(arch = "x86_64"))]
+@[nogc]
+def shochu_steam_enable_rpc() -> Void
+end
+
+@[nogc]
+def rpc_write_all(fd: I32, src: Ptr[U8], len: Usize) -> Bool
+  off: Usize = 0
+  while off < len
+    n = u.write(fd, u.ptr_add_u8(src, off), len - off)
+    if n <= 0
+      return false
+    end
+    off += n.to_usize
+  end
+  true
+end
+
+@[nogc]
+def rpc_read_exact(fd: I32, dst: Ptr[U8], len: Usize) -> Bool
+  off: Usize = 0
+  while off < len
+    n = u.read(fd, u.ptr_add_u8(dst, off), len - off)
+    if n <= 0
+      return false
+    end
+    off += n.to_usize
+  end
+  true
+end
+
+@[nogc]
+def rpc_call(req: Ptr[RpcReq], in_payload: Ptr[U8]?, resp: Ptr[RpcResp], out_payload: Ptr[U8]?, out_cap: Usize) -> Bool
+  if g_rpc_fd < 0
+    return false
+  end
+  u.spin_lock(&g_rpc_lock)
+  ok = rpc_write_all(g_rpc_fd, bitcast[Ptr[U8]](req), sizeof[RpcReq]())
+  if ok and req.data_len > 0 and in_payload != nil
+    ok = rpc_write_all(g_rpc_fd, bitcast[Ptr[U8]](in_payload), req.data_len.to_usize)
+  end
+  if ok
+    ok = rpc_read_exact(g_rpc_fd, bitcast[Ptr[U8]](resp), sizeof[RpcResp]())
+  end
+  if ok and resp.data_len > 0
+    dlen = resp.data_len.to_usize
+    if out_payload != nil and dlen <= out_cap
+      ok = rpc_read_exact(g_rpc_fd, bitcast[Ptr[U8]](out_payload), dlen)
+    else
+      ok = false
+    end
+  end
+  u.spin_unlock(&g_rpc_lock)
+  ok
+end
+
+@[nogc]
+def intern_rpc_ret_str(src: Ptr[U8], slen: Usize) -> U64
+  if slen == 0 or slen > 512
+    return 0
+  end
+  slot = g_ret_str_idx
+  g_ret_str_idx = (g_ret_str_idx + 1) & 31
+  dst = &g_ret_str_ring[slot * 512]
+  u.copy_bytes(dst, src, slen)
+  dst[slen - 1] = 0
+  bitcast[Usize](dst).to_u64
+end
+
+@[nogc]
+def is_proxy_object_addr(addr: U64) -> Bool
+  pstart = bitcast[Usize](&g_proxies[0]).to_u64
+  addr >= pstart and addr < pstart + (sizeof[ProxyObject]() * max_proxies).to_u64
+end
+
+@[nogc]
+def detect_rpc_ptr_len(addr: U64) -> U32
+  if addr < 0x10000000 or (addr >> 47) != 0 or is_proxy_object_addr(addr)
+    return 0
+  end
+  page_mask: Usize = (0.to_usize - 1.to_usize) ^ 0xFFF
+  p0 = addr.to_usize & page_mask
+  vec: U8 = 0
+  if u.mincore(bitcast[Ptr[Void]](p0), 4096, &vec) != 0
+    return 0
+  end
+  rem0 = 4096 - (addr.to_usize & 0xFFF)
+  if u.mincore(bitcast[Ptr[Void]](p0 + 4096), 4096, &vec) == 0
+    return rpc_arg_cap.to_u32
+  end
+  rem0.to_u32
+end
+
+@[nogc]
+def rpc_vcall_common(proxy: Ptr[ProxyObject], slot: Usize, is_sret8: Bool, args_ptr: Ptr[U64], farg0: U64, farg1: U64) -> U64
+  req = RpcReq {
+    op: rpc_op_vcall,
+    flags: 0,
+    obj_id: bitcast[Usize](proxy.real_obj).to_u64,
+    slot: slot.to_u32,
+    data_len: 0,
+    args: StaticArray[U64, 8].zero(),
+    ptr_lens: StaticArray[U32, 8].zero(),
+    farg0: farg0,
+    farg1: farg1
+  }
+  if is_sret8
+    req.flags = 1
+  end
+
+  in_off: Usize = 0
+  ai: Usize = 0
+  while ai < 8
+    raw_arg = args_ptr[ai]
+    if is_proxy_object_addr(raw_arg)
+      sub_p = bitcast[Ptr[ProxyObject]](raw_arg.to_usize)
+      req.args[ai] = bitcast[Usize](sub_p.real_obj).to_u64
+      req.ptr_lens[ai] = 0
+    else
+      req.args[ai] = raw_arg
+      plen = detect_rpc_ptr_len(raw_arg)
+      if plen > 0 and in_off + plen.to_usize <= rpc_max_payload
+        req.ptr_lens[ai] = plen
+        u.copy_bytes(&g_rpc_in_buf[in_off], bitcast[Ptr[U8]](raw_arg.to_usize), plen.to_usize)
+        in_off += plen.to_usize
+      else
+        req.ptr_lens[ai] = 0
+      end
+    end
+    ai += 1
+  end
+  req.data_len = in_off.to_u32
+
+  resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+  if !rpc_call(&req, bitcast[Ptr[U8]?](&g_rpc_in_buf[0]), &resp, bitcast[Ptr[U8]?](&g_rpc_out_buf[0]), rpc_max_payload)
+    return 0
+  end
+
+  out_off: Usize = 0
+  ai = 0
+  while ai < 8
+    if (resp.out_ptr_mask & (1 << ai.to_u32)) != 0
+      plen = req.ptr_lens[ai].to_usize
+      if plen > 0 and out_off + plen <= resp.data_len.to_usize
+        u.copy_bytes(bitcast[Ptr[U8]](req.args[ai].to_usize), &g_rpc_out_buf[out_off], plen)
+        out_off += plen
+      end
+    end
+    ai += 1
+  end
+
+  if !is_sret8 and resp.extra1 == 1 and resp.extra2 > 0
+    slen = resp.extra2.to_usize
+    if out_off + slen <= resp.data_len.to_usize
+      return intern_rpc_ret_str(&g_rpc_out_buf[out_off], slen)
+    end
+  end
+  resp.ret_u64
+end
+
+@[export("shochu_steam_rpc_std_dispatch")]
+@[used]
+@[nogc]
+def rpc_std_dispatch(proxy: Ptr[ProxyObject], slot: Usize, args_ptr: Ptr[U64], fargs_ptr: Ptr[U64]) -> U64
+  ret = rpc_vcall_common(proxy, slot, false, args_ptr, fargs_ptr[0], fargs_ptr[1])
+  if trace_enabled()
+    u.write_str_fd(2, "shochu-steam-rpc: vcall[")
+    u.write_u64_dec_fd(2, slot.to_u64)
+    u.write_str_fd(2, "] -> 0x")
+    u.write_u64_hex_fd(2, ret)
+    u.write_str_fd(2, "\n")
+  end
+  ret
+end
+
+@[export("shochu_steam_rpc_sret8_dispatch")]
+@[used]
+@[nogc]
+def rpc_sret8_dispatch(proxy: Ptr[ProxyObject], slot: Usize, args_ptr: Ptr[U64]) -> U64
+  ret = rpc_vcall_common(proxy, slot, true, args_ptr, 0, 0)
+  if trace_enabled()
+    u.write_str_fd(2, "shochu-steam-rpc: vcall_sret8[")
+    u.write_u64_dec_fd(2, slot.to_u64)
+    u.write_str_fd(2, "] -> 0x")
+    u.write_u64_hex_fd(2, ret)
+    u.write_str_fd(2, "\n")
+  end
+  ret
+end
+
+@[nogc]
+def try_join_rel(base: u.ByteSpan, rel: String, out: Ptr[U8], cap: Usize) -> Bool
+  if base.ptr == nil or base.len == 0
+    return false
+  end
+  total = base.len + 1 + rel.len
+  if total >= cap
+    return false
+  end
+  u.copy_bytes(out, bitcast[Ptr[U8]](base.ptr), base.len)
+  out[base.len] = 47
+  u.copy_bytes(u.ptr_add_u8(out, base.len + 1), rel.cstr, rel.len)
+  out[total] = 0
+  u.access(out, 1) == 0
+end
+
+@[nogc]
+def dirname_span(p: u.ByteSpan) -> u.ByteSpan
+  if p.ptr == nil or p.len == 0
+    return u.ByteSpan { ptr: nil, len: 0 }
+  end
+  i = p.len
+  while i > 0
+    i -= 1
+    if bitcast[Ptr[U8]](p.ptr)[i] == 47
+      if i == 0
+        return u.ByteSpan { ptr: p.ptr, len: 1 }
+      end
+      return u.ByteSpan { ptr: p.ptr, len: i }
+    end
+  end
+  u.ByteSpan { ptr: nil, len: 0 }
+end
+
+@[nogc]
+def find_steam_host_bin(out: Ptr[U8], cap: Usize) -> Bool
+  ev = u.getenv("SHOCHU_STEAM_HOST".cstr)
+  if ev != nil
+    s = u.span_cstr(ev)
+    if s.len > 0 and s.len < cap
+      u.copy_bytes(out, bitcast[Ptr[U8]](s.ptr), s.len)
+      out[s.len] = 0
+      if u.access(out, 1) == 0
+        return true
+      end
+    end
+  end
+  ldr = u.getenv("SHOCHULOADER".cstr)
+  if ldr != nil
+    d0 = dirname_span(u.span_cstr(ldr))
+    if try_join_rel(d0, "shochu-steam-host", out, cap)
+      return true
+    end
+    d1 = dirname_span(d0)
+    d2 = dirname_span(d1)
+    if try_join_rel(d2, "bin/shochu-steam-host", out, cap)
+      return true
+    end
+  end
+  info = DlInfo { dli_fname: nil, dli_fbase: nil, dli_sname: nil, dli_saddr: nil }
+  if u.dladdr(bitcast[Ptr[Void]](&try_join_rel), bitcast[Ptr[Void]](&info)) != 0 and info.dli_fname != nil
+    d0 = dirname_span(u.span_cstr(info.dli_fname))
+    if try_join_rel(d0, "shochu-steam-host", out, cap)
+      return true
+    end
+    d1 = dirname_span(d0)
+    if try_join_rel(d1, "bin/shochu-steam-host", out, cap)
+      return true
+    end
+    d2 = dirname_span(d1)
+    if try_join_rel(d2, "bin/shochu-steam-host", out, cap)
+      return true
+    end
+    d3 = dirname_span(d2)
+    if try_join_rel(d3, "bin/shochu-steam-host", out, cap)
+      return true
+    end
+  end
+  cand = "/usr/local/bin/shochu-steam-host"
+  if cand.len < cap
+    u.copy_bytes(out, cand.cstr, cand.len)
+    out[cand.len] = 0
+    if u.access(out, 1) == 0
+      return true
+    end
+  end
+  false
+end
+
+@[nogc]
+def try_start_rpc_host_locked(so_path: Ptr[U8]) -> Bool
+  host_bin = StaticArray[U8, 512].zero()
+  if !find_steam_host_bin(&host_bin[0], 512)
+    if trace_enabled()
+      u.write_str_fd(2, "shochu-steam: shochu-steam-host not found\n")
+    end
+    return false
+  end
+  sv = StaticArray[I32, 2].zero()
+  if u.socketpair(1, 1, 0, &sv[0]) != 0
+    return false
+  end
+  pid = u.fork()
+  if pid < 0
+    _ = u.close(sv[0])
+    _ = u.close(sv[1])
+    return false
+  end
+  if pid == 0
+    _ = u.close(sv[0])
+    if sv[1] != 3
+      if u.dup2(sv[1], 3) < 0
+        u._exit(126)
+      end
+      _ = u.close(sv[1])
+    end
+    _ = u.unsetenv("LD_LIBRARY_PATH".cstr)
+    _ = u.unsetenv("LD_PRELOAD".cstr)
+    _ = u.unsetenv("LD_32_LIBRARY_PATH".cstr)
+    _ = u.unsetenv("LD_32_PRELOAD".cstr)
+    argv = StaticArray[Ptr[U8]?, 3].zero()
+    argv[0] = bitcast[Ptr[U8]?](&host_bin[0])
+    argv[1] = bitcast[Ptr[U8]?](so_path)
+    argv[2] = nil
+    _ = u.execv(&host_bin[0], &argv[0])
+    u._exit(127)
+  end
+  _ = u.close(sv[1])
+  _ = u.fcntl(sv[0], 2, 1)
+  ready = ReadyMsg { magic: 0, ok: 0 }
+  if !rpc_read_exact(sv[0], bitcast[Ptr[U8]](&ready), sizeof[ReadyMsg]()) or ready.magic != 0x53485354 or ready.ok == 0
+    _ = u.close(sv[0])
+    _ = u.waitpid(pid, nil, 0)
+    if trace_enabled()
+      u.write_str_fd(2, "shochu-steam: shochu-steam-host handshake failed\n")
+    end
+    return false
+  end
+  g_rpc_fd = sv[0]
+  g_rpc_pid = pid
+  shochu_steam_enable_rpc()
+  if trace_enabled()
+    u.write_str_fd(2, "shochu-steam: started Linuxulator host bridge pid=")
+    u.write_i64_dec_fd(2, pid.to_i64)
+    u.write_str_fd(2, "\n")
+  end
+  true
+end
 
 @[cfg(arch = "x86_64")]
 extern "C" def shochu_steam_std_stubs() -> Void
@@ -566,6 +1101,22 @@ end
 @[nogc]
 def set_warning_hook_impl(proxy: Ptr[ProxyObject], hook: Ptr[Void]?, slot: Usize) -> Void
   g_win_warning_hook = hook
+  if g_rpc_fd >= 0
+    req = RpcReq {
+      op: rpc_op_client_set_warning_hook,
+      flags: 0,
+      obj_id: bitcast[Usize](proxy.real_obj).to_u64,
+      slot: slot.to_u32,
+      data_len: 0,
+      args: StaticArray[U64, 8].zero(),
+      ptr_lens: StaticArray[U32, 8].zero(),
+      farg0: 0,
+      farg1: 0
+    }
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    _ = rpc_call(&req, nil, &resp, nil, 0)
+    return
+  end
   fn_addr = real_vtable_slot(proxy.real_obj, slot)
   f = bitcast[@[nogc] Fn(Ptr[Void], Ptr[Void]?) -> Void](fn_addr)
   cb: Ptr[Void]? = nil
@@ -679,10 +1230,38 @@ end
 @[callconv("win64")]
 @[nogc]
 def steam_client_get3_dispatch(proxy: Ptr[ProxyObject], h_user: I32, h_pipe: I32, ver_c: Ptr[U8]?, slot: Usize) -> Ptr[Void]?
-  fn_addr = real_vtable_slot(proxy.real_obj, slot)
-  f = bitcast[@[nogc] Fn(Ptr[Void], I32, I32, Ptr[U8]?) -> Ptr[Void]?](fn_addr)
-  raw = f(proxy.real_obj, h_user, h_pipe, ver_c)
   name = u.span_cstr(ver_c)
+  raw: Ptr[Void]? = nil
+  if g_rpc_fd >= 0
+    if name.len > 0 and name.len + 1 <= rpc_max_payload
+      req = RpcReq {
+        op: rpc_op_client_get3,
+        flags: 0,
+        obj_id: bitcast[Usize](proxy.real_obj).to_u64,
+        slot: slot.to_u32,
+        data_len: (name.len + 1).to_u32,
+        args: StaticArray[U64, 8].zero(),
+        ptr_lens: StaticArray[U32, 8].zero(),
+        farg0: 0,
+        farg1: 0
+      }
+      req.args[0] = h_user.to_u64
+      req.args[1] = h_pipe.to_u64
+      tmp = StaticArray[U8, 256].zero()
+      if name.len < 256
+        u.copy_bytes(&tmp[0], bitcast[Ptr[U8]](name.ptr), name.len)
+        tmp[name.len] = 0
+        resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+        if rpc_call(&req, bitcast[Ptr[U8]?](&tmp[0]), &resp, nil, 0) and resp.ret_u64 != 0
+          raw = bitcast[Ptr[Void]?](resp.ret_u64.to_usize)
+        end
+      end
+    end
+  else
+    fn_addr = real_vtable_slot(proxy.real_obj, slot)
+    f = bitcast[@[nogc] Fn(Ptr[Void], I32, I32, Ptr[U8]?) -> Ptr[Void]?](fn_addr)
+    raw = f(proxy.real_obj, h_user, h_pipe, ver_c)
+  end
   wrapped = wrap_interface(raw, name)
   if trace_enabled()
     u.write_str_fd(2, "shochu-steam: ISteamClient[")
@@ -701,10 +1280,35 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_client_get2_slot9(proxy: Ptr[ProxyObject], h_pipe: I32, ver_c: Ptr[U8]?) -> Ptr[Void]?
-  fn_addr = real_vtable_slot(proxy.real_obj, 9)
-  f = bitcast[@[nogc] Fn(Ptr[Void], I32, Ptr[U8]?) -> Ptr[Void]?](fn_addr)
-  raw = f(proxy.real_obj, h_pipe, ver_c)
   name = u.span_cstr(ver_c)
+  raw: Ptr[Void]? = nil
+  if g_rpc_fd >= 0
+    if name.len > 0 and name.len < 256
+      req = RpcReq {
+        op: rpc_op_client_get2_slot9,
+        flags: 0,
+        obj_id: bitcast[Usize](proxy.real_obj).to_u64,
+        slot: 9,
+        data_len: (name.len + 1).to_u32,
+        args: StaticArray[U64, 8].zero(),
+        ptr_lens: StaticArray[U32, 8].zero(),
+        farg0: 0,
+        farg1: 0
+      }
+      req.args[0] = h_pipe.to_u64
+      tmp = StaticArray[U8, 256].zero()
+      u.copy_bytes(&tmp[0], bitcast[Ptr[U8]](name.ptr), name.len)
+      tmp[name.len] = 0
+      resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+      if rpc_call(&req, bitcast[Ptr[U8]?](&tmp[0]), &resp, nil, 0) and resp.ret_u64 != 0
+        raw = bitcast[Ptr[Void]?](resp.ret_u64.to_usize)
+      end
+    end
+  else
+    fn_addr = real_vtable_slot(proxy.real_obj, 9)
+    f = bitcast[@[nogc] Fn(Ptr[Void], I32, Ptr[U8]?) -> Ptr[Void]?](fn_addr)
+    raw = f(proxy.real_obj, h_pipe, ver_c)
+  end
   wrapped = wrap_interface(raw, name)
   if trace_enabled()
     u.write_str_fd(2, "shochu-steam: ISteamClient[9](\"")
@@ -721,9 +1325,28 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_client_create_pipe(proxy: Ptr[ProxyObject]) -> I32
-  fn_addr = real_vtable_slot(proxy.real_obj, 0)
-  f = bitcast[@[nogc] Fn(Ptr[Void]) -> I32](fn_addr)
-  pipe_id = f(proxy.real_obj)
+  pipe_id: I32 = 0
+  if g_rpc_fd >= 0
+    req = RpcReq {
+      op: rpc_op_client_create_pipe,
+      flags: 0,
+      obj_id: bitcast[Usize](proxy.real_obj).to_u64,
+      slot: 0,
+      data_len: 0,
+      args: StaticArray[U64, 8].zero(),
+      ptr_lens: StaticArray[U32, 8].zero(),
+      farg0: 0,
+      farg1: 0
+    }
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_call(&req, nil, &resp, nil, 0)
+      pipe_id = resp.ret_u64.to_i32
+    end
+  else
+    fn_addr = real_vtable_slot(proxy.real_obj, 0)
+    f = bitcast[@[nogc] Fn(Ptr[Void]) -> I32](fn_addr)
+    pipe_id = f(proxy.real_obj)
+  end
   if trace_enabled()
     u.write_str_fd(2, "shochu-steam: ISteamClient::CreateSteamPipe() -> ")
     u.write_i64_dec_fd(2, pipe_id.to_i64)
@@ -735,9 +1358,29 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_client_connect_user(proxy: Ptr[ProxyObject], h_pipe: I32) -> I32
-  fn_addr = real_vtable_slot(proxy.real_obj, 2)
-  f = bitcast[@[nogc] Fn(Ptr[Void], I32) -> I32](fn_addr)
-  user_id = f(proxy.real_obj, h_pipe)
+  user_id: I32 = 0
+  if g_rpc_fd >= 0
+    req = RpcReq {
+      op: rpc_op_client_connect_user,
+      flags: 0,
+      obj_id: bitcast[Usize](proxy.real_obj).to_u64,
+      slot: 2,
+      data_len: 0,
+      args: StaticArray[U64, 8].zero(),
+      ptr_lens: StaticArray[U32, 8].zero(),
+      farg0: 0,
+      farg1: 0
+    }
+    req.args[0] = h_pipe.to_u64
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_call(&req, nil, &resp, nil, 0)
+      user_id = resp.ret_u64.to_i32
+    end
+  else
+    fn_addr = real_vtable_slot(proxy.real_obj, 2)
+    f = bitcast[@[nogc] Fn(Ptr[Void], I32) -> I32](fn_addr)
+    user_id = f(proxy.real_obj, h_pipe)
+  end
   if trace_enabled()
     u.write_str_fd(2, "shochu-steam: ISteamClient::ConnectToGlobalUser(")
     u.write_i64_dec_fd(2, h_pipe.to_i64)
@@ -753,9 +1396,18 @@ end
 @[callconv("win64")]
 @[nogc]
 def steam_client_misc_dispatch(proxy: Ptr[ProxyObject], a1: Usize, a2: Usize, a3: Usize, slot: Usize) -> Usize
-  fn_addr = real_vtable_slot(proxy.real_obj, slot)
-  f = bitcast[@[nogc] Fn(Ptr[Void], Usize, Usize, Usize) -> Usize](fn_addr)
-  ret = f(proxy.real_obj, a1, a2, a3)
+  ret: Usize = 0
+  if g_rpc_fd >= 0
+    raw_args = StaticArray[U64, 8].zero()
+    raw_args[0] = a1.to_u64
+    raw_args[1] = a2.to_u64
+    raw_args[2] = a3.to_u64
+    ret = rpc_vcall_common(proxy, slot, false, &raw_args[0], 0, 0).to_usize
+  else
+    fn_addr = real_vtable_slot(proxy.real_obj, slot)
+    f = bitcast[@[nogc] Fn(Ptr[Void], Usize, Usize, Usize) -> Usize](fn_addr)
+    ret = f(proxy.real_obj, a1, a2, a3)
+  end
   if trace_enabled()
     u.write_str_fd(2, "shochu-steam: ISteamClient(v")
     u.write_u64_dec_fd(2, proxy.version.to_u64)
@@ -771,6 +1423,11 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_user_stats_set_stat_float(proxy: Ptr[ProxyObject], name: Ptr[U8]?, val: F32) -> U8
+  if g_rpc_fd >= 0
+    raw_args = StaticArray[U64, 8].zero()
+    raw_args[0] = bitcast[Usize](name).to_u64
+    return rpc_vcall_common(proxy, 4, false, &raw_args[0], bitcast[U32](val).to_u64, 0).to_u8
+  end
   fn_addr = real_vtable_slot(proxy.real_obj, 4)
   f = bitcast[@[nogc] Fn(Ptr[Void], Ptr[U8]?, F32) -> U8](fn_addr)
   f(proxy.real_obj, name, val)
@@ -779,6 +1436,11 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_user_stats_update_avg_rate_stat(proxy: Ptr[ProxyObject], name: Ptr[U8]?, count: F32, session_len: F64) -> U8
+  if g_rpc_fd >= 0
+    raw_args = StaticArray[U64, 8].zero()
+    raw_args[0] = bitcast[Usize](name).to_u64
+    return rpc_vcall_common(proxy, 5, false, &raw_args[0], bitcast[U32](count).to_u64, bitcast[U64](session_len)).to_u8
+  end
   fn_addr = real_vtable_slot(proxy.real_obj, 5)
   f = bitcast[@[nogc] Fn(Ptr[Void], Ptr[U8]?, F32, F64) -> U8](fn_addr)
   f(proxy.real_obj, name, count, session_len)
@@ -1474,10 +2136,35 @@ def ensure_synthetic_pe_image_locked() -> Bool
 end
 
 @[nogc]
+def backend_ready() -> Bool
+  g_rpc_fd >= 0 or g_host.create_interface != nil
+end
+
+@[nogc]
+def rpc_op(op: U32, a0: U64, a1: U64, a2: U64, a3: U64, resp: Ptr[RpcResp]) -> Bool
+  req = RpcReq {
+    op: op,
+    flags: 0,
+    obj_id: 0,
+    slot: 0,
+    data_len: 0,
+    args: StaticArray[U64, 8].zero(),
+    ptr_lens: StaticArray[U32, 8].zero(),
+    farg0: 0,
+    farg1: 0
+  }
+  req.args[0] = a0
+  req.args[1] = a1
+  req.args[2] = a2
+  req.args[3] = a3
+  rpc_call(&req, nil, resp, nil, 0)
+end
+
+@[nogc]
 def ensure_loaded() -> Bool
   u.spin_lock(&g_lock)
   if g_loaded
-    ok = g_host.dl != nil
+    ok = backend_ready()
     u.spin_unlock(&g_lock)
     return ok
   end
@@ -1487,8 +2174,21 @@ def ensure_loaded() -> Bool
     return false
   end
   g_loaded = true
-  dl = u.dlopen(bitcast[Ptr[U8]?](&g_so_path_buf[0]), rtld_now | rtld_local)
+  dl: Ptr[Void]? = nil
+  if Target.os != "freebsd"
+    dl = u.dlopen(bitcast[Ptr[U8]?](&g_so_path_buf[0]), rtld_now | rtld_local)
+  end
   if dl == nil
+    if try_start_rpc_host_locked(&g_so_path_buf[0])
+      _ = ensure_synthetic_pe_image_locked()
+      u.spin_unlock(&g_lock)
+      if trace_enabled()
+        u.write_str_fd(2, "shochu-steam: loaded Linuxulator steamclient.so bridge hmod=0x")
+        u.write_u64_hex_fd(2, g_hmodule_base.to_u64)
+        u.write_str_fd(2, "\n")
+      end
+      return true
+    end
     u.spin_unlock(&g_lock)
     if trace_enabled()
       u.write_str_fd(2, "shochu-steam: dlopen failed\n")
@@ -1534,16 +2234,52 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_create_interface(name_c: Ptr[U8]?, ret_code: Ptr[I32]?) -> Ptr[Void]?
-  if !ensure_loaded() or g_host.create_interface == nil or name_c == nil
+  if !ensure_loaded() or name_c == nil
     if ret_code != nil
       bitcast[Ptr[I32]](ret_code).* = 1
     end
     return nil
   end
-  f = bitcast[@[nogc] Fn(Ptr[U8], Ptr[I32]?) -> Ptr[Void]?](g_host.create_interface)
-  nc = bitcast[Ptr[U8]](name_c)
-  raw = f(nc, ret_code)
   name = u.span_cstr(name_c)
+  raw: Ptr[Void]? = nil
+  if g_rpc_fd >= 0
+    if name.len > 0 and name.len < 256
+      req = RpcReq {
+        op: rpc_op_create_interface,
+        flags: 0,
+        obj_id: 0,
+        slot: 0,
+        data_len: (name.len + 1).to_u32,
+        args: StaticArray[U64, 8].zero(),
+        ptr_lens: StaticArray[U32, 8].zero(),
+        farg0: 0,
+        farg1: 0
+      }
+      tmp = StaticArray[U8, 256].zero()
+      u.copy_bytes(&tmp[0], bitcast[Ptr[U8]](name.ptr), name.len)
+      tmp[name.len] = 0
+      resp = RpcResp { ret_u64: 0, extra0: 1, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+      if rpc_call(&req, bitcast[Ptr[U8]?](&tmp[0]), &resp, nil, 0)
+        if ret_code != nil
+          bitcast[Ptr[I32]](ret_code).* = resp.extra0
+        end
+        if resp.ret_u64 != 0
+          raw = bitcast[Ptr[Void]?](resp.ret_u64.to_usize)
+        end
+      elsif ret_code != nil
+        bitcast[Ptr[I32]](ret_code).* = 1
+      end
+    end
+  else
+    if g_host.create_interface == nil
+      if ret_code != nil
+        bitcast[Ptr[I32]](ret_code).* = 1
+      end
+      return nil
+    end
+    f = bitcast[@[nogc] Fn(Ptr[U8], Ptr[I32]?) -> Ptr[Void]?](g_host.create_interface)
+    raw = f(bitcast[Ptr[U8]](name_c), ret_code)
+  end
   wrapped = wrap_interface(raw, name)
   if trace_enabled()
     rc_val: I32 = 0
@@ -1566,12 +2302,45 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_b_get_callback(pipe: I32, msg: Ptr[CallbackMsg]?) -> U8
-  if msg == nil or !ensure_loaded() or g_host.b_get_callback == nil
+  if msg == nil or !ensure_loaded()
     return 0
   end
   m = bitcast[Ptr[CallbackMsg]](msg)
-  f = bitcast[@[nogc] Fn(I32, Ptr[CallbackMsg]) -> U8](g_host.b_get_callback)
-  ok = f(pipe, m)
+  ok: U8 = 0
+  if g_rpc_fd >= 0
+    req = RpcReq {
+      op: rpc_op_b_get_callback,
+      flags: 0,
+      obj_id: 0,
+      slot: 0,
+      data_len: 0,
+      args: StaticArray[U64, 8].zero(),
+      ptr_lens: StaticArray[U32, 8].zero(),
+      farg0: 0,
+      farg1: 0
+    }
+    req.args[0] = pipe.to_u64
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_call(&req, nil, &resp, &g_cb_data_buf[0], 4096)
+      ok = resp.ret_u64.to_u8
+      if ok != 0
+        m.h_steam_user = resp.extra0
+        m.i_callback = resp.extra1
+        m.cub_param = resp.extra2.to_i32
+        if resp.data_len > 0
+          m.pub_param = bitcast[Ptr[U8]?](&g_cb_data_buf[0])
+        else
+          m.pub_param = nil
+        end
+      end
+    end
+  else
+    if g_host.b_get_callback == nil
+      return 0
+    end
+    f = bitcast[@[nogc] Fn(I32, Ptr[CallbackMsg]) -> U8](g_host.b_get_callback)
+    ok = f(pipe, m)
+  end
   if ok != 0
     if m.pub_param != nil and m.cub_param > 0 and m.cub_param.to_usize <= 512
       new_len = m.cub_param
@@ -1596,7 +2365,15 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_free_last_callback(pipe: I32) -> Void
-  if !ensure_loaded() or g_host.free_last_callback == nil
+  if !ensure_loaded()
+    return
+  end
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    _ = rpc_op(rpc_op_free_last_callback, pipe.to_u64, 0, 0, 0, &resp)
+    return
+  end
+  if g_host.free_last_callback == nil
     return
   end
   f = bitcast[@[nogc] Fn(I32) -> Void](g_host.free_last_callback)
@@ -1606,11 +2383,53 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_get_api_call_result(pipe: I32, call_handle: U64, out_buf: Ptr[U8]?, cub_callback: I32, i_callback_expected: I32, pb_failed: Ptr[U8]?) -> U8
-  if !ensure_loaded() or g_host.get_api_call_result == nil
+  if !ensure_loaded()
+    return 0
+  end
+  linux_sz = linux_callback_size(i_callback_expected, cub_callback)
+  if g_rpc_fd >= 0
+    req_sz = linux_sz
+    if req_sz <= 0 or req_sz.to_usize > rpc_max_payload
+      return 0
+    end
+    req = RpcReq {
+      op: rpc_op_get_api_call_result,
+      flags: 0,
+      obj_id: 0,
+      slot: 0,
+      data_len: 0,
+      args: StaticArray[U64, 8].zero(),
+      ptr_lens: StaticArray[U32, 8].zero(),
+      farg0: 0,
+      farg1: 0
+    }
+    req.args[0] = pipe.to_u64
+    req.args[1] = call_handle
+    req.args[2] = req_sz.to_u64
+    req.args[3] = i_callback_expected.to_u64
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if !rpc_call(&req, nil, &resp, &g_rpc_out_buf[0], rpc_max_payload)
+      return 0
+    end
+    if pb_failed != nil
+      bitcast[Ptr[U8]](pb_failed).* = resp.extra0.to_u8
+    end
+    ok = resp.ret_u64.to_u8
+    if ok != 0 and out_buf != nil and resp.data_len > 0
+      if linux_sz != cub_callback and linux_sz <= 512
+        new_len = cub_callback
+        _ = repack_linux_to_win64_callback(i_callback_expected, &g_rpc_out_buf[0], linux_sz.to_usize, bitcast[Ptr[U8]](out_buf), cub_callback.to_usize, &new_len)
+      else
+        copy_sz = u.min_usize(resp.data_len.to_usize, cub_callback.to_usize)
+        u.copy_bytes(bitcast[Ptr[U8]](out_buf), &g_rpc_out_buf[0], copy_sz)
+      end
+    end
+    return ok
+  end
+  if g_host.get_api_call_result == nil
     return 0
   end
   f = bitcast[@[nogc] Fn(I32, U64, Ptr[Void]?, I32, I32, Ptr[U8]?) -> U8](g_host.get_api_call_result)
-  linux_sz = linux_callback_size(i_callback_expected, cub_callback)
   if linux_sz != cub_callback and out_buf != nil and linux_sz > 0 and linux_sz <= 512
     tmp = StaticArray[U8, 512].zero()
     ok = f(pipe, call_handle, bitcast[Ptr[Void]?](&tmp[0]), linux_sz, i_callback_expected, pb_failed)
@@ -1626,16 +2445,33 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_release_tls(thread_exit: I32) -> Void
-  if !ensure_loaded() or g_host.release_tls == nil
+  if !ensure_loaded()
     return
   end
-  bitcast[@[nogc] Fn(I32) -> Void](g_host.release_tls)(thread_exit)
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    _ = rpc_op(rpc_op_release_tls, thread_exit.to_u64, 0, 0, 0, &resp)
+    return
+  end
+  if g_host.release_tls != nil
+    bitcast[@[nogc] Fn(I32) -> Void](g_host.release_tls)(thread_exit)
+  end
 end
 
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_create_pipe() -> I32
-  if !ensure_loaded() or g_host.create_pipe == nil
+  if !ensure_loaded()
+    return 0
+  end
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_op(rpc_op_create_pipe, 0, 0, 0, 0, &resp)
+      return resp.ret_u64.to_i32
+    end
+    return 0
+  end
+  if g_host.create_pipe == nil
     return 0
   end
   bitcast[@[nogc] Fn() -> I32](g_host.create_pipe)()
@@ -1644,7 +2480,17 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_release_pipe(pipe: I32) -> U8
-  if !ensure_loaded() or g_host.release_pipe == nil
+  if !ensure_loaded()
+    return 0
+  end
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_op(rpc_op_release_pipe, pipe.to_u64, 0, 0, 0, &resp)
+      return resp.ret_u64.to_u8
+    end
+    return 0
+  end
+  if g_host.release_pipe == nil
     return 0
   end
   bitcast[@[nogc] Fn(I32) -> U8](g_host.release_pipe)(pipe)
@@ -1653,7 +2499,17 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_connect_global_user(pipe: I32) -> I32
-  if !ensure_loaded() or g_host.connect_global_user == nil
+  if !ensure_loaded()
+    return 0
+  end
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_op(rpc_op_connect_global_user, pipe.to_u64, 0, 0, 0, &resp)
+      return resp.ret_u64.to_i32
+    end
+    return 0
+  end
+  if g_host.connect_global_user == nil
     return 0
   end
   bitcast[@[nogc] Fn(I32) -> I32](g_host.connect_global_user)(pipe)
@@ -1662,7 +2518,24 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_create_global_user(pipe: Ptr[I32]?) -> I32
-  if !ensure_loaded() or g_host.create_global_user == nil
+  if !ensure_loaded()
+    return 0
+  end
+  if g_rpc_fd >= 0
+    p_in: I32 = 0
+    if pipe != nil
+      p_in = bitcast[Ptr[I32]](pipe).*
+    end
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_op(rpc_op_create_global_user, p_in.to_u64, 0, 0, 0, &resp)
+      if pipe != nil
+        bitcast[Ptr[I32]](pipe).* = resp.extra1
+      end
+      return resp.ret_u64.to_i32
+    end
+    return 0
+  end
+  if g_host.create_global_user == nil
     return 0
   end
   bitcast[@[nogc] Fn(Ptr[I32]?) -> I32](g_host.create_global_user)(pipe)
@@ -1671,7 +2544,24 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_create_local_user(pipe: Ptr[I32]?, acct_type: I32) -> I32
-  if !ensure_loaded() or g_host.create_local_user == nil
+  if !ensure_loaded()
+    return 0
+  end
+  if g_rpc_fd >= 0
+    p_in: I32 = 0
+    if pipe != nil
+      p_in = bitcast[Ptr[I32]](pipe).*
+    end
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_op(rpc_op_create_local_user, p_in.to_u64, acct_type.to_u64, 0, 0, &resp)
+      if pipe != nil
+        bitcast[Ptr[I32]](pipe).* = resp.extra1
+      end
+      return resp.ret_u64.to_i32
+    end
+    return 0
+  end
+  if g_host.create_local_user == nil
     return 0
   end
   bitcast[@[nogc] Fn(Ptr[I32]?, I32) -> I32](g_host.create_local_user)(pipe, acct_type)
@@ -1680,16 +2570,33 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_release_user(pipe: I32, user: I32) -> Void
-  if !ensure_loaded() or g_host.release_user == nil
+  if !ensure_loaded()
     return
   end
-  bitcast[@[nogc] Fn(I32, I32) -> Void](g_host.release_user)(pipe, user)
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    _ = rpc_op(rpc_op_release_user, pipe.to_u64, user.to_u64, 0, 0, &resp)
+    return
+  end
+  if g_host.release_user != nil
+    bitcast[@[nogc] Fn(I32, I32) -> Void](g_host.release_user)(pipe, user)
+  end
 end
 
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_b_connected(user: I32, pipe: I32) -> U8
-  if !ensure_loaded() or g_host.b_connected == nil
+  if !ensure_loaded()
+    return 0
+  end
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_op(rpc_op_b_connected, user.to_u64, pipe.to_u64, 0, 0, &resp)
+      return resp.ret_u64.to_u8
+    end
+    return 0
+  end
+  if g_host.b_connected == nil
     return 0
   end
   bitcast[@[nogc] Fn(I32, I32) -> U8](g_host.b_connected)(user, pipe)
@@ -1698,7 +2605,17 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_b_logged_on(user: I32, pipe: I32) -> U8
-  if !ensure_loaded() or g_host.b_logged_on == nil
+  if !ensure_loaded()
+    return 0
+  end
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    if rpc_op(rpc_op_b_logged_on, user.to_u64, pipe.to_u64, 0, 0, &resp)
+      return resp.ret_u64.to_u8
+    end
+    return 0
+  end
+  if g_host.b_logged_on == nil
     return 0
   end
   bitcast[@[nogc] Fn(I32, I32) -> U8](g_host.b_logged_on)(user, pipe)
@@ -1707,28 +2624,49 @@ end
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_log_on(user: I32, pipe: I32, steam_id: U64) -> Void
-  if !ensure_loaded() or g_host.log_on == nil
+  if !ensure_loaded()
     return
   end
-  bitcast[@[nogc] Fn(I32, I32, U64) -> Void](g_host.log_on)(user, pipe, steam_id)
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    _ = rpc_op(rpc_op_log_on, user.to_u64, pipe.to_u64, steam_id, 0, &resp)
+    return
+  end
+  if g_host.log_on != nil
+    bitcast[@[nogc] Fn(I32, I32, U64) -> Void](g_host.log_on)(user, pipe, steam_id)
+  end
 end
 
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_log_off(user: I32, pipe: I32) -> Void
-  if !ensure_loaded() or g_host.log_off == nil
+  if !ensure_loaded()
     return
   end
-  bitcast[@[nogc] Fn(I32, I32) -> Void](g_host.log_off)(user, pipe)
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    _ = rpc_op(rpc_op_log_off, user.to_u64, pipe.to_u64, 0, 0, &resp)
+    return
+  end
+  if g_host.log_off != nil
+    bitcast[@[nogc] Fn(I32, I32) -> Void](g_host.log_off)(user, pipe)
+  end
 end
 
 @[callconv("win64")]
 @[nogc]
 def thunk_steam_run_callbacks(pipe: I32, is_server: I32) -> Void
-  if !ensure_loaded() or g_host.run_callbacks == nil
+  if !ensure_loaded()
     return
   end
-  bitcast[@[nogc] Fn(I32, I32) -> Void](g_host.run_callbacks)(pipe, is_server)
+  if g_rpc_fd >= 0
+    resp = RpcResp { ret_u64: 0, extra0: 0, extra1: 0, extra2: 0, out_ptr_mask: 0, data_len: 0, reserved: 0 }
+    _ = rpc_op(rpc_op_run_callbacks, pipe.to_u64, is_server.to_u64, 0, 0, &resp)
+    return
+  end
+  if g_host.run_callbacks != nil
+    bitcast[@[nogc] Fn(I32, I32) -> Void](g_host.run_callbacks)(pipe, is_server)
+  end
 end
 
 @[nogc]

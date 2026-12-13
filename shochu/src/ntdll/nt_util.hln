@@ -103,6 +103,9 @@ extern "C" def getcwd(buf: Ptr[U8], size: Usize) -> Ptr[U8]?
 extern "C" def chdir(path: Ptr[U8]) -> I32
 extern "C" def gethostname(name: Ptr[U8], len: Usize) -> I32
 extern "C" def pipe(fds: Ptr[I32]) -> I32
+extern "C" def socketpair(domain: I32, sock_type: I32, protocol: I32, sv: Ptr[I32]) -> I32
+extern "C" def dup2(oldfd: I32, newfd: I32) -> I32
+extern "C" def mincore(addr: Ptr[Void], len: Usize, vec: Ptr[U8]) -> I32
 extern "C" def fork() -> I32
 extern "C" def execvp(file: Ptr[U8], argv: Ptr[Ptr[U8]?]) -> I32
 extern "C" def waitpid(pid: I32, status: Ptr[I32]?, options: I32) -> I32

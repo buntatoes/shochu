@@ -430,6 +430,43 @@ def make_shared_lib_task(
   )
 end
 
+def make_steam_host_task(cfg: BuildConfig, tc: ToolChain) -> run.BuildTask
+  obj = "#{cfg.cache_dir}/obj/shochu_steam_host.o"
+  out_bin = "#{cfg.prefix}/bin/shochu-steam-host"
+  hlc_args = ["-c", "--no-gc", "--freestanding", "--pic", hlc_opt_flag(cfg.optimize), "--target", "x86_64-linux-gnu"]
+  if cfg.cpu_model.len > 0
+    hlc_args.push("--cpu")
+    hlc_args.push(cfg.cpu_model)
+  end
+  hlc_args.push("shochu/src/steam_host/main.hln")
+  hlc_args.push("-o")
+  hlc_args.push(obj)
+
+  ld_args = ["-m", "elf_x86_64", "-pie", "--dynamic-linker=/lib64/ld-linux-x86-64.so.2"]
+  if !is_debug_opt(cfg.optimize)
+    ld_args.push("-s")
+  end
+  ld_args.push("-o")
+  ld_args.push(out_bin)
+  ld_args.push(obj)
+  ld_args.push("/compat/linux/lib64/libc.so.6")
+  ld_args.push("/compat/linux/lib64/libdl.so.2")
+
+  brand_bin = proc.look_path("brandelf") ?? "/usr/bin/brandelf"
+  run.BuildTask.new(
+    "tool:shochu-steam-host",
+    "#{cfg.cache_dir}/stamps/tool_shochu_steam_host.stamp",
+    [out_bin],
+    ["#{cfg.cache_dir}/obj", "#{cfg.prefix}/bin", "#{cfg.cache_dir}/stamps"],
+    [
+      run.CommandSpec.new(tc.hlc, hlc_args),
+      run.CommandSpec.new(tc.ld_lld, ld_args),
+      run.CommandSpec.new(brand_bin, ["-t", "Linux", out_bin])
+    ],
+    ["shochu/src/steam_host/main.hln"]
+  )
+end
+
 def make_shochu_pe_task(cfg: BuildConfig, tc: ToolChain, pe_deps: Array[String]) -> run.BuildTask
   obj = "#{cfg.cache_dir}/obj/shochu_pe.o"
   out_bin = "#{cfg.prefix}/bin/shochu-pe"
@@ -943,6 +980,10 @@ def run_build(cfg: BuildConfig) -> I32
   tools = specs.collect_host_tools()
   for ht in tools
     s1.push(make_host_tool_task(cfg, tc, ht))
+  end
+
+  if tc.host_os == "freebsd" and tc.host_arch == "x86_64" and fs.exists("/compat/linux/lib64/libc.so.6") and fs.exists("/compat/linux/lib64/libdl.so.2")
+    s1.push(make_steam_host_task(cfg, tc))
   end
 
   if cfg.with_pe_dlls

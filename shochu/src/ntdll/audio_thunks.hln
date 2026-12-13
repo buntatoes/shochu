@@ -36,6 +36,9 @@ end
 
 const rtld_now: I32 = 2
 const rtld_local: I32 = 0
+@[cfg(os = "freebsd")]
+const clock_monotonic: I32 = 4
+@[cfg(not(os = "freebsd"))]
 const clock_monotonic: I32 = 1
 
 @[repr(C)]
@@ -192,7 +195,7 @@ def trace_emit_stats(
   line: StaticArray[U8, 256] = StaticArray[U8, 256].zero()
   lp: Ptr[U8] = &line[0]
   p: Usize = 0
-  p = trace_buf_put_str(lp, p, 255, "shochu-audio: stats frames=", 26)
+  p = trace_buf_put_str(lp, p, 255, "shochu-audio: stats frames=", 27)
   p = trace_buf_put_u64(lp, p, 255, frames)
   p = trace_buf_put_str(lp, p, 255, " writes=", 8)
   p = trace_buf_put_u64(lp, p, 255, writes)
@@ -327,6 +330,14 @@ end
 
 # Returns true when PipeWire/ALSA already holds at least the high-water cushion
 # so the playback thread yields instead of over-draining the ring or blocking in snd_pcm_writei.
+# Returns true when PulseAudio already holds at least the high-water cushion
+# (accounting for host OSS/ALSA sink latency plus stream buffer target).
+@[nogc]
+def audio_pulse_high_water(sample_rate: U32) -> U64
+  sr: U64 = sample_rate.to_u64
+  max_u64(sr / 8, 5760)
+end
+
 @[nogc]
 def audio_should_throttle_alsa(est_delay: U64, sample_rate: U32) -> Bool
   est_delay >= audio_alsa_high_water(sample_rate)
@@ -529,6 +540,7 @@ end
 const audio_backend_none: U32 = 0
 const audio_backend_pipewire: U32 = 1
 const audio_backend_alsa: U32 = 2
+const audio_backend_pulse: U32 = 3
 
 g_probed: U32 = 0
 g_backend: U32 = 0
@@ -542,6 +554,29 @@ g_alsa_readi: Ptr[U8]? = nil
 g_alsa_prepare: Ptr[U8]? = nil
 g_alsa_close: Ptr[U8]? = nil
 g_alsa_delay: Ptr[U8]? = nil
+
+g_pa_simple_new: Ptr[U8]? = nil
+g_pa_simple_free: Ptr[U8]? = nil
+g_pa_simple_write: Ptr[U8]? = nil
+g_pa_simple_get_latency: Ptr[U8]? = nil
+g_pa_get_library_version: Ptr[U8]? = nil
+g_pa_stream: Ptr[U8]? = nil
+
+@[repr(C)]
+struct PaSampleSpec
+  format: I32
+  rate: U32
+  channels: U8
+end
+
+@[repr(C)]
+struct PaBufferAttr
+  maxlength: U32
+  tlength: U32
+  prebuf: U32
+  minreq: U32
+  fragsize: U32
+end
 
 @[nogc]
 def copy_cstr_to_version(s: Ptr[U8]?) -> Void
@@ -584,7 +619,29 @@ def audio_probe_backend() -> U32
     end
   end
 
+  pa_h: Ptr[U8]? = dlopen("libpulse-simple.so.0", rtld_now | rtld_local)
+  if pa_h == nil
+    pa_h = dlopen("/usr/local/lib/libpulse-simple.so.0", rtld_now | rtld_local)
+  end
+  if pa_h != nil
+    g_pa_simple_new = dlsym(pa_h, "pa_simple_new")
+    g_pa_simple_free = dlsym(pa_h, "pa_simple_free")
+    g_pa_simple_write = dlsym(pa_h, "pa_simple_write")
+    g_pa_simple_get_latency = dlsym(pa_h, "pa_simple_get_latency")
+    g_pa_get_library_version = dlsym(pa_h, "pa_get_library_version")
+    if g_backend == audio_backend_none and g_pa_simple_new != nil and g_pa_simple_write != nil
+      g_backend = audio_backend_pulse
+      if g_pa_get_library_version != nil
+        f = bitcast[@[nogc] Fn() -> Ptr[U8]?](g_pa_get_library_version)
+        copy_cstr_to_version(f())
+      end
+    end
+  end
+
   alsa_h: Ptr[U8]? = dlopen("libasound.so.2", rtld_now | rtld_local)
+  if alsa_h == nil
+    alsa_h = dlopen("/usr/local/lib/libasound.so.2", rtld_now | rtld_local)
+  end
   if alsa_h != nil
     g_alsa_open = dlsym(alsa_h, "snd_pcm_open")
     g_alsa_set_params = dlsym(alsa_h, "snd_pcm_set_params")
@@ -982,6 +1039,91 @@ def open_alsa_pcm_dir(
 end
 
 @[nogc]
+def open_pulse_playback_stream(
+  channels: U16,
+  sample_rate: U32,
+  bits_per_sample: U16,
+  is_float: Bool,
+  latency_us: U32
+) -> Ptr[U8]?
+  if g_pa_simple_new == nil or g_pa_simple_write == nil
+    return nil
+  end
+  # PA_SAMPLE_S16LE=3, PA_SAMPLE_FLOAT32LE=5, PA_SAMPLE_S32LE=7
+  pa_fmt: I32 = 3
+  if is_float
+    pa_fmt = 5
+  elsif bits_per_sample == 32
+    pa_fmt = 7
+  end
+  ch_u8: U8 = 2
+  if channels >= 1 and channels <= 32
+    ch_u8 = channels.to_u8
+  end
+  ss = PaSampleSpec { format: pa_fmt, rate: sample_rate, channels: ch_u8 }
+  fb: U64 = audio_frame_bytes(channels, bits_per_sample).to_u64
+  sr: U64 = sample_rate.to_u64
+  tgt_us: U64 = clamp_u64(latency_us.to_u64, 40000, 80000)
+  tgt_bytes: U64 = (sr * fb * tgt_us) / 1000000
+  if tgt_bytes < 4096
+    tgt_bytes = 4096
+  end
+  minreq_bytes: U64 = max_u64((sr / 100) * fb, 1024)
+  prebuf_bytes: U64 = max_u64(minreq_bytes * 2, tgt_bytes / 3)
+  battr = PaBufferAttr {
+    maxlength: 0xFFFFFFFF,
+    tlength: tgt_bytes.to_u32,
+    prebuf: prebuf_bytes.to_u32,
+    minreq: minreq_bytes.to_u32,
+    fragsize: 0xFFFFFFFF
+  }
+  err: I32 = 0
+  new_fn = bitcast[@[nogc] Fn(Ptr[U8]?, Ptr[U8], I32, Ptr[U8]?, Ptr[U8], Ptr[PaSampleSpec], Ptr[U8]?, Ptr[PaBufferAttr]?, Ptr[I32]?) -> Ptr[U8]?](g_pa_simple_new)
+  # PA_STREAM_PLAYBACK = 1
+  new_fn(nil, "shochu", 1, nil, "game_audio", &ss, nil, &battr, &err)
+end
+
+@[nogc]
+def close_pulse_playback_stream(pa: Ptr[U8]?) -> Void
+  if pa == nil or g_pa_simple_free == nil
+    return
+  end
+  free_fn = bitcast[@[nogc] Fn(Ptr[U8]?) -> Void](g_pa_simple_free)
+  free_fn(pa)
+end
+
+@[nogc]
+def write_pulse_frames(pa: Ptr[U8]?, data: Ptr[U8], frame_bytes: Usize, frame_count: Usize) -> Usize
+  if pa == nil or g_pa_simple_write == nil or frame_bytes == 0 or frame_count == 0
+    return 0
+  end
+  write_fn = bitcast[@[nogc] Fn(Ptr[U8]?, Ptr[U8], Usize, Ptr[I32]?) -> I32](g_pa_simple_write)
+  err: I32 = 0
+  if write_fn(pa, data, frame_bytes * frame_count, &err) == 0
+    return frame_count
+  end
+  0
+end
+
+@[nogc]
+def update_pulse_delay_estimate_locked(pa: Ptr[U8]?, written_frames: Usize) -> Void
+  measured: U64 = 0
+  if pa != nil and g_pa_simple_get_latency != nil
+    lat_fn = bitcast[@[nogc] Fn(Ptr[U8]?, Ptr[I32]?) -> U64](g_pa_simple_get_latency)
+    err: I32 = 0
+    usec: U64 = lat_fn(pa, &err)
+    if err == 0 and usec > 0 and usec < 10000000
+      measured = (usec * g_stream.sample_rate.to_u64) / 1000000
+    end
+  end
+  if measured == 0
+    measured = estimated_alsa_delay_frames_locked() + written_frames.to_u64
+  end
+  g_stream.alsa_delay_ns = now_monotonic_ns()
+  g_stream.alsa_delay_frames = measured
+end
+
+@[nogc]
 def audio_open_direct_alsa_pcm(channels: U16, sample_rate: U32, bits_per_sample: U16, is_float: Bool, latency_us: U32) -> Ptr[U8]?
   _ = audio_probe_backend()
   open_alsa_pcm_dir(0, channels, sample_rate, bits_per_sample, is_float, latency_us)
@@ -1064,8 +1206,11 @@ def audio_playback_thread(_arg: Ptr[U8]?) -> Ptr[U8]?
     end
 
     spin_lock(&g_alsa_lock)
+    pa: Ptr[U8]? = g_pa_stream
     pcm: Ptr[U8]? = g_stream.alsa_pcm
-    if pcm == nil or g_alsa_writei == nil
+    has_pa: Bool = pa != nil and g_pa_simple_write != nil
+    has_alsa: Bool = pcm != nil and g_alsa_writei != nil
+    if !has_pa and !has_alsa
       spin_unlock(&g_alsa_lock)
       sleep_ns(10000000)
       r2: Bool = (&g_stream.running).atomic_load(ord_acquire) != 0
@@ -1084,7 +1229,14 @@ def audio_playback_thread(_arg: Ptr[U8]?) -> Ptr[U8]?
       next
     end
 
-    if audio_should_throttle_alsa(estimated_alsa_delay_frames_locked(), g_stream.sample_rate)
+    est_delay: U64 = estimated_alsa_delay_frames_locked()
+    throttled: Bool = false
+    if has_pa
+      throttled = est_delay >= audio_pulse_high_water(g_stream.sample_rate)
+    else
+      throttled = audio_should_throttle_alsa(est_delay, g_stream.sample_rate)
+    end
+    if throttled
       spin_unlock(&g_alsa_lock)
       sleep_ns(2000000)
       next
@@ -1115,12 +1267,23 @@ def audio_playback_thread(_arg: Ptr[U8]?) -> Ptr[U8]?
     if g_stream.preroll_done == 0
       g_stream.preroll_done = 1
       preroll_frames: Usize = audio_alsa_preroll_frames(g_stream.sample_rate)
-      psent: Usize = write_alsa_frames_with_retry(pcm, g_alsa_writei, g_alsa_prepare, &preroll_buf[0], fb, preroll_frames)
-      update_alsa_delay_estimate_locked(pcm, psent)
+      if has_pa
+        psent: Usize = write_pulse_frames(pa, &preroll_buf[0], fb, preroll_frames)
+        update_pulse_delay_estimate_locked(pa, psent)
+      else
+        psent: Usize = write_alsa_frames_with_retry(pcm, g_alsa_writei, g_alsa_prepare, &preroll_buf[0], fb, preroll_frames)
+        update_alsa_delay_estimate_locked(pcm, psent)
+      end
     end
 
-    written: Usize = write_alsa_frames_with_retry(pcm, g_alsa_writei, g_alsa_prepare, &local_buf[0], fb, chunk_frames)
-    update_alsa_delay_estimate_locked(pcm, written)
+    written: Usize = 0
+    if has_pa
+      written = write_pulse_frames(pa, &local_buf[0], fb, chunk_frames)
+      update_pulse_delay_estimate_locked(pa, written)
+    else
+      written = write_alsa_frames_with_retry(pcm, g_alsa_writei, g_alsa_prepare, &local_buf[0], fb, chunk_frames)
+      update_alsa_delay_estimate_locked(pcm, written)
+    end
     period_writes = period_writes + 1
     period_frames = period_frames + written.to_u64
 
@@ -2302,11 +2465,18 @@ def ac_initialize(
   g_stream.alsa_delay_ns = 0
   g_stream.preroll_done = 0
   spin_unlock(&g_ring_lock)
+  if g_pa_stream != nil
+    close_pulse_playback_stream(g_pa_stream)
+    g_pa_stream = nil
+  end
   if g_stream.alsa_pcm != nil
     audio_close_direct_alsa_pcm(g_stream.alsa_pcm)
     g_stream.alsa_pcm = nil
   end
-  g_stream.alsa_pcm = open_alsa_pcm_dir(0, ch_val, sr_val, bits_val, is_flt, alsa_latency)
+  g_pa_stream = open_pulse_playback_stream(ch_val, sr_val, bits_val, is_flt, alsa_latency)
+  if g_pa_stream == nil
+    g_stream.alsa_pcm = open_alsa_pcm_dir(0, ch_val, sr_val, bits_val, is_flt, alsa_latency)
+  end
   spin_unlock(&g_alsa_lock)
 
   g_stream.owner_client = self_raw

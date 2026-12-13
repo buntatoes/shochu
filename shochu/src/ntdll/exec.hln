@@ -8,6 +8,7 @@ import "ntdll/nt_util" as u
 import "ntdll/pe" as pe
 import "ntdll/teb" as teb
 import "ntdll/loader" as loader
+import "ntdll/audio_thunks" as audio_thunks
 import "ntdll/gui_thunks" as gui_thunks
 import "ntdll/os_thunks" as os_thunks
 import "ntdll/kernel_rpc_thunks" as kernel_rpc_thunks
@@ -76,12 +77,28 @@ priv def hook_local_free_impl(h_mem: Usize) -> Usize
 end
 
 @[nogc]
+priv def hook_audio_set_event(h: Usize) -> I32
+  os_thunks.thunk_set_event(h)
+end
+
+@[nogc]
+priv def hook_audio_get_pid() -> U32
+  os_thunks.thunk_get_current_process_id()
+end
+
+@[nogc]
 def init_runtime_hooks() -> Void
   os_thunks.init_os_hooks()
   kernel_rpc_thunks.init_kernel_rpc_hooks()
   proc_thunks.init_proc_hooks()
   loader.init_loader_hooks()
   loader.register_gui_resolver(bitcast[Ptr[Void]?](&gui_thunks.resolve_gui_thunk))
+  audio_thunks.audio_set_os_hooks(
+    bitcast[Ptr[U8]?](&os_thunks.hook_split_guard_page_impl),
+    bitcast[Ptr[U8]?](&os_thunks.is_shutting_down),
+    bitcast[Ptr[U8]?](&hook_audio_set_event),
+    bitcast[Ptr[U8]?](&hook_audio_get_pid)
+  )
   rt_hooks.hook_get_module_file_name_a = bitcast[Ptr[Void]?](&hook_get_module_file_name_a_impl)
   rt_hooks.hook_get_module_file_name_w = bitcast[Ptr[Void]?](&hook_get_module_file_name_w_impl)
   rt_hooks.hook_get_full_path_name_w = bitcast[Ptr[Void]?](&hook_get_full_path_name_w_impl)

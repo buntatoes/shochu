@@ -12,6 +12,8 @@ def test_audio_core_pacing_and_ring_wrap() -> Void
   t.assert_eq(audio_frame_bytes(0, 8).to_i64, 2, "minimum frame bytes clamp")
   t.assert_eq(audio_alsa_high_water(48000).to_i64, 4000, "48kHz high water")
   t.assert_eq(audio_alsa_high_water(44100).to_i64, 3840, "44.1kHz high water floor")
+  t.assert_eq(audio_pulse_high_water(48000).to_i64, 6000, "48kHz PulseAudio high water")
+  t.assert_eq(audio_pulse_high_water(44100).to_i64, 5760, "44.1kHz PulseAudio high water floor")
   t.assert(!audio_should_throttle_alsa(3999, 48000), "below high water writes")
   t.assert(audio_should_throttle_alsa(4000, 48000), "at high water throttles")
   t.assert(audio_should_throttle_alsa(5000, 48000), "above high water throttles")

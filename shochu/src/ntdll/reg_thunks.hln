@@ -536,7 +536,7 @@ def query_virtual_steam_value(key_path: u.ByteSpan, name: u.ByteSpan, is_wide: B
   if !steam_bridge.is_available()
     return nil
   end
-  if u.eql_icase(key_path.ptr, key_path.len, bitcast[Ptr[U8]?]("User\\.Default\\Software\\Valve\\Steam\\ActiveProcess".cstr), 47)
+  if u.span_eql_icase_str(key_path, "User\\.Default\\Software\\Valve\\Steam\\ActiveProcess")
     if u.span_eql_icase_str(name, "pid")
       out_type.* = 4
       u.write_u32_le(out_buf, 0, steam_bridge.active_process_pid())
@@ -555,7 +555,7 @@ def query_virtual_steam_value(key_path: u.ByteSpan, name: u.ByteSpan, is_wide: B
       out_type.* = 1
       return write_reg_string("Public", is_wide, out_buf, out_cap)
     end
-  elsif u.eql_icase(key_path.ptr, key_path.len, bitcast[Ptr[U8]?]("User\\.Default\\Software\\Valve\\Steam".cstr), 33)
+  elsif u.span_eql_icase_str(key_path, "User\\.Default\\Software\\Valve\\Steam")
     if u.span_eql_icase_str(name, "SteamPath")
       out_type.* = 1
       return write_reg_string("C:/Program Files (x86)/Steam", is_wide, out_buf, out_cap)
