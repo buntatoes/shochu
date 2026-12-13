@@ -18,7 +18,7 @@
 ---
 
 > [!NOTE]
-> **Developer's Note:** This project is in heavy development, things may break constantly, also keep in mind this is a solo dev'd project until more contribution occurs. Also note; i personally designed this project and bounced ideas off of AI, which assisted in its development.
+> **Developer's Note:** This project is in heavy development, things may break constantly, also keep in mind this is a solo dev'd project until more contribution occurs. AI was used throughout this project for coding/development.
 
 > [!CAUTION]
 > **Anti-Cheat & Online Multiplayer Games — Use at Your Own Risk:**
