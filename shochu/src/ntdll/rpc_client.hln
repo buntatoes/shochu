@@ -310,6 +310,31 @@ def push_u64_hex(dst: Ptr[U8], pos: Usize, cap: Usize, val: U64) -> Usize
   p
 end
 
+@[cfg(os = "freebsd")]
+@[nogc]
+def stat_prefix_dev_ino(pfx_z: Ptr[U8], out_dev: Ptr[U64], out_ino: Ptr[U64]) -> Bool
+  raw = StaticArray[U8, 224].zero()
+  if u.fstatat(at_fdcwd, pfx_z, &raw[0], 0) != 0
+    return false
+  end
+  base = bitcast[Usize](&raw[0])
+  out_dev.* = bitcast[Ptr[U64]](base).*
+  out_ino.* = bitcast[Ptr[U64]](base + 8).*
+  true
+end
+
+@[cfg(not(os = "freebsd"))]
+@[nogc]
+def stat_prefix_dev_ino(pfx_z: Ptr[U8], out_dev: Ptr[U64], out_ino: Ptr[U64]) -> Bool
+  st = Statx {}
+  if u.statx(at_fdcwd, pfx_z, 0, statx_basic_stats, bitcast[Ptr[Void]](&st)) != 0
+    return false
+  end
+  out_dev.* = make_dev(st.stx_dev_major, st.stx_dev_minor)
+  out_ino.* = st.stx_ino
+  true
+end
+
 @[nogc]
 def resolve_socket_path_alloc(out_len: Ptr[Usize]?) -> Ptr[U8]?
   mut_pfx_owned: Ptr[U8]? = nil
@@ -333,15 +358,15 @@ def resolve_socket_path_alloc(out_len: Ptr[Usize]?) -> Ptr[U8]?
     mut_pfx_owned = bitcast[Ptr[U8]?](hb)
     mut_pfx_z = mut_pfx_owned
   end
-  st = Statx {}
-  rc = u.statx(at_fdcwd, bitcast[Ptr[U8]](mut_pfx_z), 0, statx_basic_stats, bitcast[Ptr[Void]](&st))
+  dev_id: U64 = 0
+  ino_id: U64 = 0
+  ok = stat_prefix_dev_ino(bitcast[Ptr[U8]](mut_pfx_z), &dev_id, &ino_id)
   if mut_pfx_owned != nil
     u.free(bitcast[Ptr[Void]?](mut_pfx_owned))
   end
-  if rc != 0
+  if !ok
     return nil
   end
-  dev_id = make_dev(st.stx_dev_major, st.stx_dev_minor)
   uid = u.getuid().to_u64
   raw_out = u.malloc(256)
   if raw_out == nil
@@ -359,7 +384,7 @@ def resolve_socket_path_alloc(out_len: Ptr[Usize]?) -> Ptr[U8]?
     out[pos] = 45
     pos += 1
   end
-  pos = push_u64_hex(out, pos, 256, st.stx_ino)
+  pos = push_u64_hex(out, pos, 256, ino_id)
   if pos + 8 < 256
     u.copy_bytes(u.ptr_add_u8(out, pos), "/socket".cstr, 7)
     pos += 7

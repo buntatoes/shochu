@@ -54,12 +54,28 @@ end
 extern "C" def clock_gettime(clk_id: I32, tp: Ptr[Timespec]) -> I32
 extern "C" def nanosleep(req: Ptr[Timespec], rem: Ptr[Timespec]?) -> I32
 extern "C" def syscall(number: I64, ...) -> I64
+@[cfg(not(os = "freebsd"))]
 extern "C" def __errno_location() -> Ptr[I32]
 extern "C" def getuid() -> U32
 extern "C" def getpid() -> I32
 extern "C" def socket(domain: I32, sock_type: I32, protocol: I32) -> I32
 extern "C" def connect(fd: I32, addr: Ptr[Void], addrlen: U32) -> I32
+@[cfg(not(os = "freebsd"))]
 extern "C" def statx(dirfd: I32, pathname: Ptr[U8], flags: I32, mask: U32, buf: Ptr[Void]) -> I32
+@[cfg(os = "freebsd")]
+extern "C" def fstat(fd: I32, buf: Ptr[U8]) -> I32
+@[cfg(os = "freebsd")]
+extern "C" def fstatat(dirfd: I32, pathname: Ptr[U8], buf: Ptr[U8], flags: I32) -> I32
+@[cfg(os = "freebsd")]
+extern "C" def _umtx_op(obj: Usize, op: I32, val: U64, uaddr: Usize, uaddr2: Usize) -> I32
+@[cfg(os = "freebsd")]
+@[repr(C)]
+struct UmtxTime
+  sec: I64
+  nsec: I64
+  flags: U32
+  clockid: I32
+end
 extern "C" def sched_getcpu() -> I32
 extern "C" def sched_getaffinity(pid: I32, cpusetsize: Usize, mask: Ptr[Void]) -> I32
 extern "C" def sched_setaffinity(pid: I32, cpusetsize: Usize, mask: Ptr[Void]) -> I32
@@ -461,6 +477,28 @@ def spin_unlock(lock_ptr: Ptr[U32]) -> Void
   lock_ptr.atomic_store(0, ord_release)
 end
 
+@[cfg(os = "freebsd")]
+@[nogc]
+def futex_wait_ns_raw(addr: Ptr[U32], expected: U32, has_timeout: Bool, timeout_ns: U64) -> I32
+  umtx_wait_uint_private: I32 = 15
+  if has_timeout
+    ut = UmtxTime {
+      sec: (timeout_ns / 1000000000).to_i64,
+      nsec: (timeout_ns % 1000000000).to_i64,
+      flags: 0,
+      clockid: posix_clock_monotonic
+    }
+    rc = _umtx_op(bitcast[Usize](addr), umtx_wait_uint_private, expected.to_u64, sizeof[UmtxTime](), bitcast[Usize](&ut))
+    if rc != 0
+      return posix_etimedout
+    end
+  else
+    _ = _umtx_op(bitcast[Usize](addr), umtx_wait_uint_private, expected.to_u64, 0, 0)
+  end
+  0
+end
+
+@[cfg(not(os = "freebsd"))]
 @[nogc]
 def futex_wait_ns_raw(addr: Ptr[U32], expected: U32, has_timeout: Bool, timeout_ns: U64) -> I32
   ts = Timespec {}
@@ -496,6 +534,18 @@ def futex_wait_ms_raw(addr: Ptr[U32], expected: U32, timeout_ms: U32) -> I32
   futex_wait_ns_raw(addr, expected, true, timeout_ms.to_u64 * 1000000)
 end
 
+@[cfg(os = "freebsd")]
+@[nogc]
+def futex_wake_raw(addr: Ptr[U32], count: U32) -> Void
+  clamped: U32 = count
+  if clamped > 0x7FFFFFFF
+    clamped = 0x7FFFFFFF
+  end
+  umtx_wake_private: I32 = 16
+  _ = _umtx_op(bitcast[Usize](addr), umtx_wake_private, clamped.to_u64, 0, 0)
+end
+
+@[cfg(not(os = "freebsd"))]
 @[nogc]
 def futex_wake_raw(addr: Ptr[U32], count: U32) -> Void
   clamped: U32 = count

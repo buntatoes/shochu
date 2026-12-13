@@ -175,12 +175,74 @@ def posix_errno() -> I32
   u.__errno_location().*
 end
 
+@[cfg(os = "freebsd")]
+@[nogc]
+def posix_statx(dirfd: I32, pathname: Ptr[U8], flags: I32, _mask: U32, out_ptr: Ptr[Void]) -> I32
+  raw = StaticArray[U8, 224].zero()
+  rc: I32 = -1
+  if (flags & 0x1000) != 0 or pathname[0] == 0
+    rc = u.fstat(dirfd, &raw[0])
+  else
+    bsd_flags: I32 = 0
+    if (flags & 0x100) != 0
+      bsd_flags = 0x200
+    end
+    rc = u.fstatat(dirfd, pathname, &raw[0], bsd_flags)
+  end
+  if rc != 0
+    return rc
+  end
+  base = bitcast[Usize](&raw[0])
+  dev_v = bitcast[Ptr[U64]](base).*
+  ino_v = bitcast[Ptr[U64]](base + 8).*
+  nlink_v = bitcast[Ptr[U64]](base + 16).*
+  mode_v = bitcast[Ptr[U16]](base + 24).*
+  uid_v = bitcast[Ptr[U32]](base + 28).*
+  gid_v = bitcast[Ptr[U32]](base + 32).*
+  atime_s = bitcast[Ptr[I64]](base + 48).*
+  atime_ns = bitcast[Ptr[I64]](base + 56).*
+  mtime_s = bitcast[Ptr[I64]](base + 64).*
+  mtime_ns = bitcast[Ptr[I64]](base + 72).*
+  ctime_s = bitcast[Ptr[I64]](base + 80).*
+  ctime_ns = bitcast[Ptr[I64]](base + 88).*
+  btime_s = bitcast[Ptr[I64]](base + 96).*
+  btime_ns = bitcast[Ptr[I64]](base + 104).*
+  size_v = bitcast[Ptr[I64]](base + 112).*
+  blocks_v = bitcast[Ptr[I64]](base + 120).*
+  blksize_v = bitcast[Ptr[I32]](base + 128).*
+  stx = bitcast[Ptr[PosixStatx]](out_ptr)
+  stx.* = PosixStatx {
+    stx_mask: statx_basic_stats,
+    stx_blksize: blksize_v.to_u32,
+    stx_attributes: 0,
+    stx_nlink: nlink_v.to_u32,
+    stx_uid: uid_v,
+    stx_gid: gid_v,
+    stx_mode: mode_v,
+    spare0: 0,
+    stx_ino: ino_v,
+    stx_size: size_v.to_u64,
+    stx_blocks: blocks_v.to_u64,
+    stx_attributes_mask: 0,
+    stx_atime: PosixStatxTimestamp { tv_sec: atime_s, tv_nsec: atime_ns.to_u32, reserved0: 0 },
+    stx_btime: PosixStatxTimestamp { tv_sec: btime_s, tv_nsec: btime_ns.to_u32, reserved0: 0 },
+    stx_ctime: PosixStatxTimestamp { tv_sec: ctime_s, tv_nsec: ctime_ns.to_u32, reserved0: 0 },
+    stx_mtime: PosixStatxTimestamp { tv_sec: mtime_s, tv_nsec: mtime_ns.to_u32, reserved0: 0 },
+    stx_rdev_major: 0,
+    stx_rdev_minor: 0,
+    stx_dev_major: ((dev_v >> 8) & 0xFFF).to_u32 | ((dev_v >> 32) & 0xFFFFF000).to_u32,
+    stx_dev_minor: (dev_v & 0xFF).to_u32 | ((dev_v >> 12) & 0xFFFFFF00).to_u32,
+    stx_mnt_id: 0,
+    stx_dio_mem_align: 0,
+    stx_dio_offset_align: 0
+  }
+  0
+end
+
+@[cfg(not(os = "freebsd"))]
 @[nogc]
 def posix_statx(dirfd: I32, pathname: Ptr[U8], flags: I32, mask: U32, out_ptr: Ptr[Void]) -> I32
-  if Target.os == "linux"
-    return u.statx(dirfd, pathname, flags, mask, out_ptr)
-  end
-  -1
+  u.statx(dirfd, pathname, flags, mask, out_ptr)
 end
 
 @[nogc]
