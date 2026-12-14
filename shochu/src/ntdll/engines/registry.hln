@@ -10,6 +10,7 @@ import "ntdll/engines/unity" as unity
 import "ntdll/engines/ue4" as ue4
 import "ntdll/engines/ue5" as ue5
 import "ntdll/engines/sdl_love" as sdl_love
+import "ntdll/engines/source" as source
 
 @[nogc]
 def resolve(kind: types.EngineKind) -> types.EngineProfile
@@ -22,6 +23,8 @@ def resolve(kind: types.EngineKind) -> types.EngineProfile
       ue5.profile()
     when types.EngineKind.sdl_love
       sdl_love.profile()
+    when types.EngineKind.source
+      source.profile()
     else
       generic.profile()
   end

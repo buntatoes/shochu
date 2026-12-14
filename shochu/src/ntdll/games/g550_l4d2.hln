@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 buntatoes
+#
+# Tier 3 Isolated Shochu Runtime Profile: Left 4 Dead 2 (Steam AppID 550).
+
+import "ntdll/games/types" as t
+
+@[nogc]
+def profile() -> t.GameProfile
+  t.GameProfile {
+    appid: "550",
+    name: "Left 4 Dead 2",
+    engine: t.EngineKind.source,
+    status: t.GameStatus.playable,
+    exe0: "left4dead2.exe",
+    exe1: "hl2_linux",
+    overrides: t.PolicyOverrides {},
+    hooks: t.GameHooks {}
+  }
+end

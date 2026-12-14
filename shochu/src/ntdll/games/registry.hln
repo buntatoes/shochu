@@ -11,8 +11,9 @@ import "ntdll/games/g548430_drg" as g548430_drg
 import "ntdll/games/g739630_phasmophobia" as g739630_phasmophobia
 import "ntdll/games/g2379780_balatro" as g2379780_balatro
 import "ntdll/games/g374320_ds3" as g374320_ds3
+import "ntdll/games/g550_l4d2" as g550_l4d2
 
-const profile_count: Usize = 5
+const profile_count: Usize = 6
 
 @[nogc]
 def profile_at(idx: Usize) -> types.GameProfile
@@ -27,6 +28,8 @@ def profile_at(idx: Usize) -> types.GameProfile
       g2379780_balatro.profile()
     when 4
       g374320_ds3.profile()
+    when 5
+      g550_l4d2.profile()
     else
       types.default_game_profile()
   end
