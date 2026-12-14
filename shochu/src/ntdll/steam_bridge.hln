@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 buntatoes
 #
-# Clean-room native Linux Steam client runtime bridge (`steam_bridge.hln`).
+# Native Linux Steam client runtime bridge (`steam_bridge.hln`) built from scratch.
 #
 # Interfaces strictly across the local runtime boundary with the user's already-installed
 # host `linux64/steamclient.so` via `dlopen`/`dlsym`, translating Win64 PE calls from

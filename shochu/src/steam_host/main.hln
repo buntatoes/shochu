@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 buntatoes
 #
-# Clean-room Linux x86_64 host Steam client RPC helper (`shochu-steam-host`).
+# Native Linux x86_64 host Steam client RPC helper (`shochu-steam-host`) built from scratch.
 #
 # Loaded on FreeBSD under Linuxulator by `steam_bridge.hln` so native FreeBSD
 # Shochu processes can call the user's already-installed Linux `steamclient.so`

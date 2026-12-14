@@ -353,7 +353,7 @@ end
 @[callconv("c")]
 @[nogc]
 def exp_sqlite3_sourceid() -> Ptr[U8]
-  "2024-05-23 13:25:27 shochu-cleanroom-sqlite3".cstr
+  "2024-05-23 13:25:27 shochu-sqlite3".cstr
 end
 
 @[export("sqlite3_threadsafe")]
