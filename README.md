@@ -18,7 +18,7 @@
 ---
 
 > [!NOTE]
-> Shochu is an early-alpha solo project under active development. Features are incomplete and behavior may change between builds.
+> **Developer's Note:** Shochu is an early-alpha solo project under active development. Features are incomplete and behavior may change between builds. AI was used throughout this project for coding/development.
 
 > [!CAUTION]
 > **Anti-Cheat and Online Multiplayer Games:** Shochu is a non-invasive compatibility layer and does not inject code or tamper with game memory. Even so, running anti-cheat protected games through Shochu or Pisco is at your own risk. Game publishers control their own detection policies and may flag or ban accounts using custom compatibility runtimes.
