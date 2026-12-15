@@ -4865,3 +4865,433 @@ def thunk_std_type_info_compare(lhs: Ptr[MsvcTypeInfoData]?, rhs: Ptr[MsvcTypeIn
   end
   0
 end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_std_type_info_name(data: Ptr[MsvcTypeInfoData]?, _und_list: Ptr[Void]?) -> Ptr[U8]?
+  if data == nil
+    return nil
+  end
+  bitcast[Ptr[U8]?](&bitcast[Ptr[MsvcTypeInfoData]](data).decorated_name[0])
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_longjmp(_buf: Ptr[U64]?, _val: I32) -> Void
+  u._exit(1)
+end
+
+@[repr(C)]
+struct WinProcessorNumber
+  group: U16
+  number: U8
+  reserved: U8
+end
+
+@[repr(C)]
+struct WinGroupAffinity
+  mask: U64
+  group: U16
+  reserved0: U16
+  reserved1: U16
+  reserved2: U16
+end
+
+@[nogc]
+priv def online_cpu_mask_u64() -> U64
+  m = cpu_topology.get_thread_affinity_mask_linux(0)
+  if m != nil and m != 0
+    return m
+  end
+  0x00000000FFFFFFFF.to_u64
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_thread_ideal_processor_ex(_h_thread: Usize, ideal: Ptr[WinProcessorNumber]?) -> I32
+  if ideal == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  p = bitcast[Ptr[WinProcessorNumber]](ideal)
+  p.group = 0
+  p.number = 0
+  p.reserved = 0
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_set_thread_group_affinity(_h_thread: Usize, aff: Ptr[WinGroupAffinity]?, prev: Ptr[WinGroupAffinity]?) -> I32
+  if aff == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  if prev != nil
+    p = bitcast[Ptr[WinGroupAffinity]](prev)
+    p.mask = online_cpu_mask_u64()
+    p.group = 0
+    p.reserved0 = 0
+    p.reserved1 = 0
+    p.reserved2 = 0
+  end
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_numa_node_processor_mask(node: U8, mask_out: Ptr[U64]?) -> I32
+  if mask_out == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  if node == 0
+    bitcast[Ptr[U64]](mask_out).* = online_cpu_mask_u64()
+  else
+    bitcast[Ptr[U64]](mask_out).* = 0
+  end
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_numa_node_processor_mask_ex(node: U16, aff_out: Ptr[WinGroupAffinity]?) -> I32
+  if aff_out == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  p = bitcast[Ptr[WinGroupAffinity]](aff_out)
+  if node == 0
+    p.mask = online_cpu_mask_u64()
+  else
+    p.mask = 0
+  end
+  p.group = 0
+  p.reserved0 = 0
+  p.reserved1 = 0
+  p.reserved2 = 0
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_numa_processor_node(_processor: U8, node_out: Ptr[U8]?) -> I32
+  if node_out == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  bitcast[Ptr[U8]](node_out).* = 0
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_numa_processor_node_ex(_proc_num: Ptr[WinProcessorNumber]?, node_out: Ptr[U16]?) -> I32
+  if node_out == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  bitcast[Ptr[U16]](node_out).* = 0
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_set_console_title_w(_title: Ptr[U16]?) -> I32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_overlapped_result_ex(
+  _h_file: Usize,
+  ov: Ptr[U64]?,
+  bytes_out: Ptr[U32]?,
+  millis: U32,
+  _alertable: I32
+) -> I32
+  if ov == nil or bytes_out == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  ovp = bitcast[Ptr[U64]](ov)
+  h_ev = ovp[3].to_usize
+  if h_ev != 0 and millis != 0
+    _ = os_thunks.thunk_wait_for_single_object(h_ev, millis)
+  end
+  bitcast[Ptr[U32]](bytes_out).* = (ovp[1] & 0xFFFFFFFF).to_u32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_register_event_source_w(_unc: Ptr[U16]?, _src: Ptr[U16]?) -> Usize
+  0x45565301.to_usize
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_report_event_w(
+  _h: Usize,
+  _typ: U16,
+  _cat: U16,
+  _ev_id: U32,
+  _sid: Ptr[Void]?,
+  _nstr: U16,
+  _data_sz: U32,
+  _strs: Ptr[Void]?,
+  _raw: Ptr[Void]?
+) -> I32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_deregister_event_source(_h: Usize) -> I32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_lookup_privilege_value_w(_sys: Ptr[U16]?, _name: Ptr[U16]?, luid_out: Ptr[U64]?) -> I32
+  if luid_out == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  bitcast[Ptr[U64]](luid_out).* = 20
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_initialize_security_descriptor(sd: Ptr[U8]?, rev: U32) -> I32
+  if sd == nil or rev != 1
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  p = bitcast[Ptr[U8]](sd)
+  u.zero_bytes(p, 40)
+  p[0] = 1
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_set_security_descriptor_dacl(sd: Ptr[U8]?, present: I32, dacl: Ptr[Void]?, defaulted: I32) -> I32
+  if sd == nil
+    os_thunks.thunk_set_last_error(error_invalid_parameter)
+    return 0
+  end
+  p = bitcast[Ptr[U8]](sd)
+  ctrl = u.read_u16_le(p, 2)
+  if present != 0
+    ctrl = ctrl | 0x0004
+    if defaulted != 0
+      ctrl = ctrl | 0x0008
+    else
+      ctrl = ctrl & (0xFFFF ^ 0x0008)
+    end
+    u.write_u64_le(p, 24, bitcast[Usize](dacl).to_u64)
+  else
+    ctrl = ctrl & (0xFFFF ^ 0x0004)
+  end
+  u.write_u16_le(p, 2, ctrl)
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_reg_enum_value_w(
+  _hkey: Usize,
+  _idx: U32,
+  _val_name: Ptr[U16]?,
+  _cch_name: Ptr[U32]?,
+  _reserved: Ptr[U32]?,
+  _typ: Ptr[U32]?,
+  _data: Ptr[U8]?,
+  _cb_data: Ptr[U32]?
+) -> U32
+  error_no_more_items
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_cert_open_system_store_a(_prov: Usize, _sub: Ptr[U8]?) -> Usize
+  0x43535401.to_usize
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_cert_open_system_store_w(_prov: Usize, _sub: Ptr[U16]?) -> Usize
+  0x43535402.to_usize
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_crypt_msg_close(_hmsg: Usize) -> I32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_crypt_msg_get_param(_hmsg: Usize, _param: U32, _idx: U32, _data: Ptr[Void]?, _cb: Ptr[U32]?) -> I32
+  os_thunks.thunk_set_last_error(error_not_found)
+  0
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_crypt_query_object(
+  _obj_type: U32,
+  _obj: Ptr[Void]?,
+  _exp_content: U32,
+  _exp_fmt: U32,
+  _flags: U32,
+  _enc_out: Ptr[U32]?,
+  _content_out: Ptr[U32]?,
+  _fmt_out: Ptr[U32]?,
+  _store_out: Ptr[Usize]?,
+  _msg_out: Ptr[Usize]?,
+  _ctx_out: Ptr[Ptr[Void]?]?
+) -> I32
+  os_thunks.thunk_set_last_error(error_not_found)
+  0
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_text_out_w(_hdc: Usize, _x: I32, _y: I32, _str: Ptr[U16]?, _c: I32) -> I32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_round_rect(_hdc: Usize, _l: I32, _t: I32, _r: I32, _b: I32, _w: I32, _h: I32) -> I32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_keyboard_layout_list(n_buff: I32, list_opt: Ptr[Usize]?) -> I32
+  if n_buff > 0 and list_opt != nil
+    bitcast[Ptr[Usize]](list_opt).* = 0x04090409.to_usize
+  end
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_is_dialog_message_w(_hdlg: Usize, _msg: Ptr[Void]?) -> I32
+  0
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_sys_color(idx: I32) -> U32
+  if idx == 5
+    return 0x00FFFFFF # COLOR_WINDOW
+  elsif idx == 8
+    return 0x00000000 # COLOR_WINDOWTEXT
+  elsif idx == 15
+    return 0x00F0F0F0 # COLOR_BTNFACE
+  elsif idx == 13
+    return 0x00D77800 # COLOR_HIGHLIGHT
+  elsif idx == 14
+    return 0x00FFFFFF # COLOR_HIGHLIGHTTEXT
+  end
+  0x00C0C0C0
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_sys_color_brush(idx: I32) -> Usize
+  (0x00B00000 + (idx & 0xFF)).to_usize
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_redraw_window(_hwnd: Usize, _rc: Ptr[Void]?, _hrgn: Usize, _flags: U32) -> I32
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_dc_ex(hwnd: Usize, _hrgn: Usize, _flags: U32) -> Usize
+  gui_thunks.thunk_get_dc(hwnd)
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_is_child(hwnd_parent: Usize, hwnd: Usize) -> I32
+  if hwnd_parent == 0 or hwnd == 0 or hwnd_parent == hwnd
+    return 0
+  end
+  0
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_queue_user_apc(pfn_apc: Ptr[Void]?, h_thread: Usize, _dw_data: Usize) -> U32
+  if pfn_apc == nil or h_thread == 0
+    return 0
+  end
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_current_processor_number_ex(proc_num: Ptr[U8]?) -> Void
+  if proc_num == nil
+    return
+  end
+  p = bitcast[Ptr[U8]](proc_num)
+  u.write_u16_le(p, 0, 0) # Group = 0
+  p[2] = 0                # Number = 0
+  p[3] = 0                # Reserved = 0
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_get_product_info(
+  _major: U32,
+  _minor: U32,
+  _sp_major: U32,
+  _sp_minor: U32,
+  out_type: Ptr[U32]?
+) -> I32
+  if out_type == nil
+    return 0
+  end
+  bitcast[Ptr[U32]](out_type).* = 0x00000030 # PRODUCT_PROFESSIONAL
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_rtl_are_long_paths_enabled() -> U8
+  1
+end
+
+@[nogc]
+@[callconv("win64")]
+def thunk_cert_find_extension(psz_obj_id: Ptr[U8]?, c_extensions: U32, rg_extensions: Ptr[U8]?) -> Ptr[U8]?
+  if psz_obj_id == nil or rg_extensions == nil or c_extensions == 0
+    return nil
+  end
+  target = u.span_cstr(bitcast[Ptr[U8]](psz_obj_id))
+  base = bitcast[Ptr[U8]](rg_extensions)
+  i: U32 = 0
+  while i < c_extensions
+    # CERT_EXTENSION on Win64: pszObjId (8) + fCritical (4 + 4 pad) + Value (CRYPT_DATA_BLOB: 16) = 32 bytes
+    off = i.to_usize * 32
+    oid_raw = u.read_u64_le(base, off).to_usize
+    if oid_raw != 0
+      oid_span = u.span_cstr(bitcast[Ptr[U8]](oid_raw))
+      if u.span_eql(target, oid_span)
+        return bitcast[Ptr[U8]?](u.ptr_add_u8(base, off))
+      end
+    end
+    i += 1
+  end
+  nil
+end

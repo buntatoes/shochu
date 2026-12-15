@@ -3558,3 +3558,25 @@ end
 def thunk_sys_nerr() -> Ptr[I32]
   &g_sys_nerr
 end
+
+@[callconv("win64")] @[nogc]
+def thunk_fopen_s(out_file: Ptr[Ptr[Void]?]?, filename: Ptr[U8]?, mode: Ptr[U8]?) -> I32
+  if out_file == nil
+    return 22
+  end
+  bitcast[Ptr[Ptr[Void]?]](out_file).* = nil
+  if filename == nil or mode == nil
+    return 22
+  end
+  f = thunk_fopen(filename, mode)
+  if f == nil
+    return 2
+  end
+  bitcast[Ptr[Ptr[Void]?]](out_file).* = f
+  0
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_raise(_sig: I32) -> I32
+  0
+end

@@ -1421,15 +1421,273 @@ def linux_signal_handler(sig: I32, info: Ptr[SigInfo], uctx_raw: Ptr[Void]?) -> 
   _ = u.sigaction(sig, bitcast[Ptr[Void]?](&dfl), nil)
 end
 
+const fbsd_sigbus: I32 = 10
+const fbsd_sa_siginfo: I32 = 0x40
+const fbsd_sa_nodefer: I32 = 0x10
+
+@[repr(C)]
+struct FreeBSDSigAction
+  sa_sigaction: Ptr[Void]?
+  sa_flags: I32
+  sa_mask: StaticArray[U32, 4]
+  pad0: U32
+end
+
+static_assert(sizeof[FreeBSDSigAction]() == 32, "FreeBSDSigAction size mismatch")
+static_assert(offsetof[FreeBSDSigAction, sa_flags]() == 8, "FreeBSDSigAction.sa_flags offset mismatch")
+static_assert(offsetof[FreeBSDSigAction, sa_mask]() == 12, "FreeBSDSigAction.sa_mask offset mismatch")
+
+@[repr(C)]
+struct FreeBSDSigInfo
+  si_signo: I32
+  si_errno: I32
+  si_code: I32
+  si_pid: I32
+  si_uid: U32
+  si_status: I32
+  si_addr: Ptr[Void]?
+  rest: StaticArray[U8, 48]
+end
+
+static_assert(sizeof[FreeBSDSigInfo]() == 80, "FreeBSDSigInfo size mismatch")
+static_assert(offsetof[FreeBSDSigInfo, si_addr]() == 24, "FreeBSDSigInfo.si_addr offset mismatch")
+
+const fbsd_uc_rdi: Usize = 24
+const fbsd_uc_rsi: Usize = 32
+const fbsd_uc_rdx: Usize = 40
+const fbsd_uc_rcx: Usize = 48
+const fbsd_uc_r8: Usize = 56
+const fbsd_uc_r9: Usize = 64
+const fbsd_uc_rax: Usize = 72
+const fbsd_uc_rbx: Usize = 80
+const fbsd_uc_rbp: Usize = 88
+const fbsd_uc_r10: Usize = 96
+const fbsd_uc_r11: Usize = 104
+const fbsd_uc_r12: Usize = 112
+const fbsd_uc_r13: Usize = 120
+const fbsd_uc_r14: Usize = 128
+const fbsd_uc_r15: Usize = 136
+const fbsd_uc_err: Usize = 168
+const fbsd_uc_rip: Usize = 176
+const fbsd_uc_rflags: Usize = 192
+const fbsd_uc_rsp: Usize = 200
+const fbsd_uc_fpstate: Usize = 240
+
+@[nogc]
+def freebsd_signal_handler(sig: I32, info: Ptr[FreeBSDSigInfo], uctx_raw: Ptr[Void]?) -> Void
+  if Target.arch != "x86_64" or uctx_raw == nil
+    u._exit(128 + sig)
+    return
+  end
+  uc = bitcast[Ptr[U8]](uctx_raw)
+  if sig == 15
+    if any_trace_enabled()
+      u.write_str_fd(2, "shochu-seh: SIGTERM rip=0x")
+      u.write_u64_hex_fd(2, u.read_u64_le(uc, fbsd_uc_rip))
+      u.write_str_fd(2, " rsp=0x")
+      u.write_u64_hex_fd(2, u.read_u64_le(uc, fbsd_uc_rsp))
+      u.write_str_fd(2, " last_thunk=")
+      if g_last_thunk_name != nil
+        u.write_cstr_fd(2, g_last_thunk_name)
+      else
+        u.write_str_fd(2, "<none>")
+      end
+      u.write_str_fd(2, "\n")
+    end
+    u._exit(143)
+    return
+  end
+
+  win_code: U32 = exception_access_violation
+  if sig == posix_sigfpe
+    win_code = exception_int_divide_by_zero
+  elsif sig == posix_sigill
+    win_code = exception_illegal_instruction
+  elsif sig == posix_sigtrap
+    win_code = exception_breakpoint
+  end
+
+  ctx = context64_default()
+  ctx.context_flags = context_full | context_segments | context_debug_registers
+  ctx.rax = u.read_u64_le(uc, fbsd_uc_rax)
+  ctx.rcx = u.read_u64_le(uc, fbsd_uc_rcx)
+  ctx.rdx = u.read_u64_le(uc, fbsd_uc_rdx)
+  ctx.rbx = u.read_u64_le(uc, fbsd_uc_rbx)
+  ctx.rsp = u.read_u64_le(uc, fbsd_uc_rsp)
+  ctx.rbp = u.read_u64_le(uc, fbsd_uc_rbp)
+  ctx.rsi = u.read_u64_le(uc, fbsd_uc_rsi)
+  ctx.rdi = u.read_u64_le(uc, fbsd_uc_rdi)
+  ctx.r8 = u.read_u64_le(uc, fbsd_uc_r8)
+  ctx.r9 = u.read_u64_le(uc, fbsd_uc_r9)
+  ctx.r10 = u.read_u64_le(uc, fbsd_uc_r10)
+  ctx.r11 = u.read_u64_le(uc, fbsd_uc_r11)
+  ctx.r12 = u.read_u64_le(uc, fbsd_uc_r12)
+  ctx.r13 = u.read_u64_le(uc, fbsd_uc_r13)
+  ctx.r14 = u.read_u64_le(uc, fbsd_uc_r14)
+  ctx.r15 = u.read_u64_le(uc, fbsd_uc_r15)
+  ctx.rip = u.read_u64_le(uc, fbsd_uc_rip)
+  ctx.e_flags = (u.read_u64_le(uc, fbsd_uc_rflags) & 0xFFFFFFFF).to_u32
+  u.copy_bytes(&ctx.flt_save[0], u.ptr_add_u8(uc, fbsd_uc_fpstate), 512)
+
+  err_reg = u.read_u64_le(uc, fbsd_uc_err)
+  is_int2d = false
+  if sig == posix_sigsegv and (err_reg & 0xFFFF) == 0x16A and ctx.rip >= 0x10000
+    insn = bitcast[Ptr[U8]](ctx.rip.to_usize)
+    if insn[0] == 0xCD and insn[1] == 0x2D
+      is_int2d = true
+      ctx.rip += 2
+      win_code = exception_breakpoint
+    end
+  elsif sig == posix_sigtrap
+    if info.si_code == 2
+      win_code = exception_single_step
+    elsif ctx.rip > 0x10000
+      ctx.rip -= 1
+    end
+  end
+
+  rec = ExceptionRecord {}
+  rec.exception_code = win_code
+  rec.exception_flags = 0
+  rec.exception_address = ctx.rip.to_usize
+  if is_int2d
+    rec.number_parameters = 1
+    rec.exception_information[0] = ctx.rcx.to_usize
+  elsif sig == posix_sigsegv or sig == fbsd_sigbus
+    rec.number_parameters = 2
+    acc_flag: Usize = 0
+    if (err_reg & 0x10) != 0
+      acc_flag = 8
+    elsif (err_reg & 0x2) != 0
+      acc_flag = 1
+    end
+    rec.exception_information[0] = acc_flag
+    fa: Usize = 0
+    if info.si_addr != nil
+      fa = bitcast[Usize](info.si_addr)
+    end
+    rec.exception_information[1] = fa
+  end
+
+  if dispatch_exception(&rec, &ctx) or rtl_dispatch_exception(&rec, &ctx)
+    u.copy_bytes(u.ptr_add_u8(uc, fbsd_uc_fpstate), &ctx.flt_save[0], 512)
+    u.write_u64_le(uc, fbsd_uc_rax, ctx.rax)
+    u.write_u64_le(uc, fbsd_uc_rcx, ctx.rcx)
+    u.write_u64_le(uc, fbsd_uc_rdx, ctx.rdx)
+    u.write_u64_le(uc, fbsd_uc_rbx, ctx.rbx)
+    u.write_u64_le(uc, fbsd_uc_rsp, ctx.rsp)
+    u.write_u64_le(uc, fbsd_uc_rbp, ctx.rbp)
+    u.write_u64_le(uc, fbsd_uc_rsi, ctx.rsi)
+    u.write_u64_le(uc, fbsd_uc_rdi, ctx.rdi)
+    u.write_u64_le(uc, fbsd_uc_r8, ctx.r8)
+    u.write_u64_le(uc, fbsd_uc_r9, ctx.r9)
+    u.write_u64_le(uc, fbsd_uc_r10, ctx.r10)
+    u.write_u64_le(uc, fbsd_uc_r11, ctx.r11)
+    u.write_u64_le(uc, fbsd_uc_r12, ctx.r12)
+    u.write_u64_le(uc, fbsd_uc_r13, ctx.r13)
+    u.write_u64_le(uc, fbsd_uc_r14, ctx.r14)
+    u.write_u64_le(uc, fbsd_uc_r15, ctx.r15)
+    u.write_u64_le(uc, fbsd_uc_rip, ctx.rip)
+    u.write_u64_le(uc, fbsd_uc_rflags, ctx.e_flags.to_u64)
+    return
+  end
+
+  fa_log: U64 = 0
+  if info.si_addr != nil
+    fa_log = bitcast[Usize](info.si_addr).to_u64
+  end
+  ret0: U64 = 0
+  if ctx.rsp >= 0x10000 and (ctx.rsp & 7) == 0
+    ret0 = bitcast[Ptr[U64]](ctx.rsp.to_usize).*
+  end
+
+  u.write_str_fd(2, "shochu-seh: unhandled sig=")
+  u.write_i64_dec_fd(2, sig.to_i64)
+  u.write_str_fd(2, " code=")
+  u.write_i64_dec_fd(2, info.si_code.to_i64)
+  u.write_str_fd(2, " err=0x")
+  u.write_u64_hex_fd(2, err_reg)
+  u.write_str_fd(2, " veh=")
+  u.write_u64_dec_fd(2, g_veh_count.to_u64)
+  u.write_str_fd(2, " fault=0x")
+  u.write_u64_hex_fd(2, fa_log)
+  write_addr_with_desc(" rip", ctx.rip)
+  write_addr_with_desc(" ret0", ret0)
+  u.write_str_fd(2, " rsp=0x")
+  u.write_u64_hex_fd(2, ctx.rsp)
+  u.write_str_fd(2, " rax=0x")
+  u.write_u64_hex_fd(2, ctx.rax)
+  u.write_str_fd(2, " rcx=0x")
+  u.write_u64_hex_fd(2, ctx.rcx)
+  u.write_str_fd(2, " rdx=0x")
+  u.write_u64_hex_fd(2, ctx.rdx)
+  u.write_str_fd(2, " r8=0x")
+  u.write_u64_hex_fd(2, ctx.r8)
+  u.write_str_fd(2, " last_thunk=")
+  if g_last_thunk_name != nil
+    u.write_cstr_fd(2, g_last_thunk_name)
+  else
+    u.write_str_fd(2, "<none>")
+  end
+  u.write_str_fd(2, "\n")
+
+  if ctx.rsp >= 0x10000 and (ctx.rsp & 7) == 0
+    sp = bitcast[Ptr[U64]](ctx.rsp.to_usize)
+    si: Usize = 0
+    printed: Usize = 0
+    while si < 48 and printed < 12
+      v = sp[si]
+      if v >= 0x10000000 and v < 0x800000000000
+        sbuf = StaticArray[U8, 128].zero()
+        slen = rt_hooks.describe_address(v, &sbuf[0], 128)
+        if slen > 0
+          u.write_str_fd(2, "  stack[")
+          u.write_u64_dec_fd(2, si.to_u64)
+          u.write_str_fd(2, " (+0x")
+          u.write_u64_hex_fd(2, (si * 8).to_u64)
+          u.write_str_fd(2, ")]=0x")
+          u.write_u64_hex_fd(2, v)
+          u.write_str_fd(2, "(")
+          u.write_bytes_fd(2, bitcast[Ptr[U8]?](&sbuf[0]), slen)
+          u.write_str_fd(2, ")\n")
+          printed += 1
+        end
+      end
+      si += 1
+    end
+  end
+
+  dfl = FreeBSDSigAction {}
+  _ = u.sigaction(sig, bitcast[Ptr[Void]?](&dfl), nil)
+end
+
 @[nogc]
 def install_signal_handlers() -> Void
-  if Target.os != "linux" or Target.arch != "x86_64"
+  if Target.arch != "x86_64"
+    return
+  end
+  if Target.os != "linux" and Target.os != "freebsd"
     return
   end
   if g_signals_installed
     return
   end
   g_signals_installed = true
+
+  if Target.os == "freebsd"
+    sa = FreeBSDSigAction {}
+    sa.sa_sigaction = bitcast[Ptr[Void]?](&freebsd_signal_handler)
+    sa.sa_flags = fbsd_sa_siginfo | fbsd_sa_nodefer
+    if u.getenv("SHOCHU_TRACE_THUNK".cstr) != nil or u.getenv("SHOCHU_TRACE_SHUTDOWN".cstr) != nil or u.getenv("BITTERS_TRACE".cstr) != nil
+      _ = u.sigaction(15, bitcast[Ptr[Void]?](&sa), nil)
+    end
+    _ = u.sigaction(posix_sigsegv, bitcast[Ptr[Void]?](&sa), nil)
+    _ = u.sigaction(fbsd_sigbus, bitcast[Ptr[Void]?](&sa), nil)
+    _ = u.sigaction(posix_sigfpe, bitcast[Ptr[Void]?](&sa), nil)
+    _ = u.sigaction(posix_sigill, bitcast[Ptr[Void]?](&sa), nil)
+    _ = u.sigaction(posix_sigtrap, bitcast[Ptr[Void]?](&sa), nil)
+    return
+  end
 
   sa = SigAction {}
   sa.sa_sigaction = bitcast[Ptr[Void]?](&linux_signal_handler)

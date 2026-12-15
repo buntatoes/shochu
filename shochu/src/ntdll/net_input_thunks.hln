@@ -1385,6 +1385,30 @@ end
 
 @[callconv("win64")]
 @[nogc]
+def thunk_inet_ntop_w(af: I32, src: Ptr[Void]?, dst: Ptr[U16]?, size: Usize) -> Ptr[U16]?
+  if src == nil or dst == nil or size == 0
+    return nil
+  end
+  tmp = StaticArray[U8, 64].zero()
+  r = u.inet_ntop(win_family_to_linux(af), bitcast[Ptr[Void]](src), &tmp[0], 64)
+  if r == nil
+    return nil
+  end
+  out = bitcast[Ptr[U16]](dst)
+  i: Usize = 0
+  while i + 1 < size and i < 63 and tmp[i] != 0
+    out[i] = tmp[i].to_u16
+    i += 1
+  end
+  if tmp[i] != 0
+    return nil
+  end
+  out[i] = 0
+  dst
+end
+
+@[callconv("win64")]
+@[nogc]
 def thunk_gethostname(buf: Ptr[U8]?, len: I32) -> I32
   if buf == nil or len <= 0
     return -1
@@ -1890,8 +1914,10 @@ def resolve_net_input_thunk(func_name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&thunk_inet_addr)
   elsif u.eql_lit(func_name, "inet_pton")
     return bitcast[Usize](&thunk_inet_pton)
-  elsif u.eql_lit(func_name, "inet_ntop")
+  elsif u.eql_lit(func_name, "inet_ntop") or u.eql_lit(func_name, "InetNtopA")
     return bitcast[Usize](&thunk_inet_ntop)
+  elsif u.eql_lit(func_name, "InetNtopW")
+    return bitcast[Usize](&thunk_inet_ntop_w)
   elsif u.eql_lit(func_name, "gethostname")
     return bitcast[Usize](&thunk_gethostname)
   elsif u.eql_lit(func_name, "closesocket")

@@ -37,6 +37,7 @@ extern "C" def log10(x: F64) -> F64
 extern "C" def log10f(x: F32) -> F32
 extern "C" def log2(x: F64) -> F64
 extern "C" def log2f(x: F32) -> F32
+extern "C" def logbf(x: F32) -> F32
 extern "C" def pow(x: F64, y: F64) -> F64
 extern "C" def powf(x: F32, y: F32) -> F32
 extern "C" def cbrt(x: F64) -> F64
@@ -2265,4 +2266,204 @@ def thunk_wcsnlen(s: Ptr[U16]?, max_len: Usize) -> Usize
     i += 1
   end
   i
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_logbf(x: F32) -> F32
+  logbf(x)
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_strncat(dst: Ptr[U8]?, src: Ptr[U8]?, count: Usize) -> Ptr[U8]?
+  if dst == nil
+    return nil
+  end
+  if src == nil or count == 0
+    return dst
+  end
+  d = bitcast[Ptr[U8]](dst)
+  s = bitcast[Ptr[U8]](src)
+  dl: Usize = 0
+  while d[dl] != 0
+    dl += 1
+  end
+  i: Usize = 0
+  while i < count and s[i] != 0
+    d[dl + i] = s[i]
+    i += 1
+  end
+  d[dl + i] = 0
+  dst
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_strcpy_s(dst: Ptr[U8]?, dst_sz: Usize, src: Ptr[U8]?) -> I32
+  if dst == nil or dst_sz == 0
+    return 22
+  end
+  d = bitcast[Ptr[U8]](dst)
+  if src == nil
+    d[0] = 0
+    return 22
+  end
+  s = bitcast[Ptr[U8]](src)
+  i: Usize = 0
+  while i < dst_sz
+    c = s[i]
+    d[i] = c
+    if c == 0
+      return 0
+    end
+    i += 1
+  end
+  d[0] = 0
+  34
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_strncpy_s(dst: Ptr[U8]?, dst_sz: Usize, src: Ptr[U8]?, count: Usize) -> I32
+  if dst == nil or dst_sz == 0
+    return 22
+  end
+  d = bitcast[Ptr[U8]](dst)
+  if count == 0
+    d[0] = 0
+    return 0
+  end
+  if src == nil
+    d[0] = 0
+    return 22
+  end
+  s = bitcast[Ptr[U8]](src)
+  truncate = count == 0xFFFFFFFFFFFFFFFF.to_usize
+  limit = count
+  if truncate
+    limit = dst_sz - 1
+  end
+  i: Usize = 0
+  while i < limit and i + 1 < dst_sz and s[i] != 0
+    d[i] = s[i]
+    i += 1
+  end
+  if !truncate and i < limit and s[i] != 0
+    d[0] = 0
+    return 34
+  end
+  d[i] = 0
+  if truncate and i == dst_sz - 1 and s[i] != 0
+    return 80
+  end
+  0
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_strncat_s(dst: Ptr[U8]?, dst_sz: Usize, src: Ptr[U8]?, count: Usize) -> I32
+  if dst == nil or dst_sz == 0
+    return 22
+  end
+  d = bitcast[Ptr[U8]](dst)
+  if count == 0
+    return 0
+  end
+  if src == nil
+    d[0] = 0
+    return 22
+  end
+  dl: Usize = 0
+  while dl < dst_sz and d[dl] != 0
+    dl += 1
+  end
+  if dl == dst_sz
+    d[0] = 0
+    return 22
+  end
+  s = bitcast[Ptr[U8]](src)
+  truncate = count == 0xFFFFFFFFFFFFFFFF.to_usize
+  avail = dst_sz - 1 - dl
+  limit = count
+  if truncate
+    limit = avail
+  end
+  i: Usize = 0
+  while i < limit and i < avail and s[i] != 0
+    d[dl + i] = s[i]
+    i += 1
+  end
+  if !truncate and i < limit and s[i] != 0
+    d[0] = 0
+    return 34
+  end
+  d[dl + i] = 0
+  if truncate and i == avail and s[i] != 0
+    return 80
+  end
+  0
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_wcscpy_s(dst: Ptr[U16]?, dst_sz: Usize, src: Ptr[U16]?) -> I32
+  if dst == nil or dst_sz == 0
+    return 22
+  end
+  d = bitcast[Ptr[U16]](dst)
+  if src == nil
+    d[0] = 0
+    return 22
+  end
+  s = bitcast[Ptr[U16]](src)
+  i: Usize = 0
+  while i < dst_sz
+    c = s[i]
+    d[i] = c
+    if c == 0
+      return 0
+    end
+    i += 1
+  end
+  d[0] = 0
+  34
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_wcsncat_s(dst: Ptr[U16]?, dst_sz: Usize, src: Ptr[U16]?, count: Usize) -> I32
+  if dst == nil or dst_sz == 0
+    return 22
+  end
+  d = bitcast[Ptr[U16]](dst)
+  if count == 0
+    return 0
+  end
+  if src == nil
+    d[0] = 0
+    return 22
+  end
+  dl: Usize = 0
+  while dl < dst_sz and d[dl] != 0
+    dl += 1
+  end
+  if dl == dst_sz
+    d[0] = 0
+    return 22
+  end
+  s = bitcast[Ptr[U16]](src)
+  truncate = count == 0xFFFFFFFFFFFFFFFF.to_usize
+  avail = dst_sz - 1 - dl
+  limit = count
+  if truncate
+    limit = avail
+  end
+  i: Usize = 0
+  while i < limit and i < avail and s[i] != 0
+    d[dl + i] = s[i]
+    i += 1
+  end
+  if !truncate and i < limit and s[i] != 0
+    d[0] = 0
+    return 34
+  end
+  d[dl + i] = 0
+  if truncate and i == avail and s[i] != 0
+    return 80
+  end
+  0
 end

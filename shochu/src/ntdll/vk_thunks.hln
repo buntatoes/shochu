@@ -415,6 +415,11 @@ struct VkLoaderState
   cmd_end_rendering: Ptr[Void]?
   cmd_draw: Ptr[Void]?
   cmd_draw_indexed: Ptr[Void]?
+  cmd_draw_indirect: Ptr[Void]?
+  cmd_draw_indexed_indirect: Ptr[Void]?
+  cmd_dispatch_indirect: Ptr[Void]?
+  cmd_fill_buffer: Ptr[Void]?
+  cmd_copy_image: Ptr[Void]?
   cmd_bind_vertex_bufs: Ptr[Void]?
   cmd_bind_index_buf: Ptr[Void]?
   cmd_push_constants: Ptr[Void]?
@@ -690,6 +695,11 @@ def ensure_vulkan_loaded() -> Bool
   g_vk.cmd_end_rendering = vk_sym2(h, "vkCmdEndRendering", "vkCmdEndRenderingKHR")
   g_vk.cmd_draw = vk_sym(h, "vkCmdDraw")
   g_vk.cmd_draw_indexed = vk_sym(h, "vkCmdDrawIndexed")
+  g_vk.cmd_draw_indirect = vk_sym(h, "vkCmdDrawIndirect")
+  g_vk.cmd_draw_indexed_indirect = vk_sym(h, "vkCmdDrawIndexedIndirect")
+  g_vk.cmd_dispatch_indirect = vk_sym(h, "vkCmdDispatchIndirect")
+  g_vk.cmd_fill_buffer = vk_sym(h, "vkCmdFillBuffer")
+  g_vk.cmd_copy_image = vk_sym(h, "vkCmdCopyImage")
   g_vk.cmd_bind_vertex_bufs = vk_sym(h, "vkCmdBindVertexBuffers")
   g_vk.cmd_bind_index_buf = vk_sym(h, "vkCmdBindIndexBuffer")
   g_vk.cmd_push_constants = vk_sym(h, "vkCmdPushConstants")
@@ -2017,6 +2027,43 @@ def thunk_vk_cmd_draw_indexed(cb: Ptr[Void]?, idx_cnt: U32, inst_cnt: U32, first
 end
 
 @[callconv("win64")] @[nogc]
+def thunk_vk_cmd_draw_indirect(cb: Ptr[Void]?, buf: U64, offset: U64, draw_cnt: U32, stride: U32) -> Void
+  if ensure_vulkan_loaded() and g_vk.cmd_draw_indirect != nil
+    bitcast[@[nogc] Fn(Ptr[Void]?, U64, U64, U32, U32) -> Void](g_vk.cmd_draw_indirect)(cb, buf, offset, draw_cnt, stride)
+  end
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_vk_cmd_draw_indexed_indirect(cb: Ptr[Void]?, buf: U64, offset: U64, draw_cnt: U32, stride: U32) -> Void
+  if ensure_vulkan_loaded() and g_vk.cmd_draw_indexed_indirect != nil
+    bitcast[@[nogc] Fn(Ptr[Void]?, U64, U64, U32, U32) -> Void](g_vk.cmd_draw_indexed_indirect)(cb, buf, offset, draw_cnt, stride)
+  end
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_vk_cmd_dispatch_indirect(cb: Ptr[Void]?, buf: U64, offset: U64) -> Void
+  if ensure_vulkan_loaded() and g_vk.cmd_dispatch_indirect != nil
+    bitcast[@[nogc] Fn(Ptr[Void]?, U64, U64) -> Void](g_vk.cmd_dispatch_indirect)(cb, buf, offset)
+  end
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_vk_cmd_fill_buffer(cb: Ptr[Void]?, dst_buf: U64, dst_off: U64, size: U64, data: U32) -> Void
+  if ensure_vulkan_loaded() and g_vk.cmd_fill_buffer != nil
+    bitcast[@[nogc] Fn(Ptr[Void]?, U64, U64, U64, U32) -> Void](g_vk.cmd_fill_buffer)(cb, dst_buf, dst_off, size, data)
+  end
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_vk_cmd_copy_image(cb: Ptr[Void]?, src_img: U64, src_layout: U32, dst_img: U64, dst_layout: U32, region_cnt: U32, p_regions: Ptr[Void]?) -> Void
+  if ensure_vulkan_loaded() and g_vk.cmd_copy_image != nil and p_regions != nil
+    bitcast[@[nogc] Fn(Ptr[Void]?, U64, U32, U64, U32, U32, Ptr[Void]) -> Void](g_vk.cmd_copy_image)(
+      cb, src_img, src_layout, dst_img, dst_layout, region_cnt, bitcast[Ptr[Void]](p_regions)
+    )
+  end
+end
+
+@[callconv("win64")] @[nogc]
 def thunk_vk_cmd_bind_vertex_buffers(cb: Ptr[Void]?, first_binding: U32, binding_count: U32, bufs: Ptr[U64]?, offs: Ptr[U64]?) -> Void
   if ensure_vulkan_loaded() and g_vk.cmd_bind_vertex_bufs != nil and bufs != nil and offs != nil
     bitcast[@[nogc] Fn(Ptr[Void]?, U32, U32, Ptr[U64], Ptr[U64]) -> Void](g_vk.cmd_bind_vertex_bufs)(
@@ -3288,6 +3335,16 @@ def resolve_vk_thunk(func_name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&thunk_vk_cmd_draw)
   elsif u.eql_lit(func_name, "vkCmdDrawIndexed")
     return bitcast[Usize](&thunk_vk_cmd_draw_indexed)
+  elsif u.eql_lit(func_name, "vkCmdDrawIndirect")
+    return bitcast[Usize](&thunk_vk_cmd_draw_indirect)
+  elsif u.eql_lit(func_name, "vkCmdDrawIndexedIndirect")
+    return bitcast[Usize](&thunk_vk_cmd_draw_indexed_indirect)
+  elsif u.eql_lit(func_name, "vkCmdDispatchIndirect")
+    return bitcast[Usize](&thunk_vk_cmd_dispatch_indirect)
+  elsif u.eql_lit(func_name, "vkCmdFillBuffer")
+    return bitcast[Usize](&thunk_vk_cmd_fill_buffer)
+  elsif u.eql_lit(func_name, "vkCmdCopyImage")
+    return bitcast[Usize](&thunk_vk_cmd_copy_image)
   elsif u.eql_lit(func_name, "vkCmdBindVertexBuffers")
     return bitcast[Usize](&thunk_vk_cmd_bind_vertex_buffers)
   elsif u.eql_lit(func_name, "vkCmdBindIndexBuffer")

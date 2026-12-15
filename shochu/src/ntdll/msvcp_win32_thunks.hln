@@ -1590,6 +1590,12 @@ g_global_locimp: StaticArray[Usize, 64] = StaticArray[Usize, 64].zero()
 g_classic_locale: StaticArray[Usize, 2] = [0, 0]
 g_std_cerr: StaticArray[Usize, 64] = StaticArray[Usize, 64].zero()
 g_std_cout: StaticArray[Usize, 64] = StaticArray[Usize, 64].zero()
+g_std_cerr_buf: StaticArray[Usize, 32] = StaticArray[Usize, 32].zero()
+g_std_cout_buf: StaticArray[Usize, 32] = StaticArray[Usize, 32].zero()
+g_ostream_vbtable: StaticArray[I32, 2] = [0, 8]
+g_ios_vtbl: StaticArray[Usize, 8] = StaticArray[Usize, 8].zero()
+g_streambuf_vtbl: StaticArray[Usize, 16] = StaticArray[Usize, 16].zero()
+g_std_streams_init: U32 = 0
 g_std_raise_handler: Usize = 0
 
 # Additional KERNEL32.dll thunks (UE4 / PhysX / TBB / Audio)
@@ -3181,6 +3187,504 @@ priv def msvcp_istream_ipfx(_this_p: Ptr[Void]?, _noskip: U8) -> U8
   0
 end
 
+# MSVC x64 basic_streambuf<char> / ios_base / basic_ios<char> layout helpers
+@[nogc]
+priv def init_basic_ios_fields(ios_b: Ptr[U8], sb: Ptr[Void]?) -> Void
+  if g_classic_locale[0] == 0
+    g_classic_locale[0] = bitcast[Usize](&g_global_locimp[0])
+  end
+  u.write_u64_le(ios_b, 0x08, 0)
+  u.write_u32_le(ios_b, 0x10, 0)
+  u.write_u32_le(ios_b, 0x14, 0)
+  u.write_u32_le(ios_b, 0x18, 0x201)
+  u.write_u64_le(ios_b, 0x20, 6)
+  u.write_u64_le(ios_b, 0x28, 0)
+  u.write_u64_le(ios_b, 0x30, 0)
+  u.write_u64_le(ios_b, 0x38, 0)
+  u.write_u64_le(ios_b, 0x40, bitcast[Usize](&g_classic_locale[0]).to_u64)
+  u.write_u64_le(ios_b, 0x48, bitcast[Usize](sb).to_u64)
+  u.write_u64_le(ios_b, 0x50, 0)
+  ios_b[0x58] = 32
+end
+
+@[nogc]
+priv def init_std_ostream(stream_arr: Ptr[Usize], sbuf_arr: Ptr[Usize]) -> Void
+  sbuf_arr[0] = bitcast[Usize](&g_streambuf_vtbl[0])
+  msvcp_streambuf_init0(bitcast[Ptr[Void]?](sbuf_arr))
+  stream_arr[0] = bitcast[Usize](&g_ostream_vbtable[0])
+  ios_b = u.ptr_add_u8(bitcast[Ptr[U8]](stream_arr), 8)
+  u.write_u64_le(ios_b, 0x00, bitcast[Usize](&g_ios_vtbl[0]).to_u64)
+  init_basic_ios_fields(ios_b, bitcast[Ptr[Void]?](sbuf_arr))
+end
+
+@[nogc]
+priv def ensure_std_streams_init() -> Void
+  cur = (&g_std_streams_init).atomic_load(u.ord_acquire)
+  if cur == 2
+    return
+  end
+  if (&g_std_streams_init).atomic_cas(0.to_u32, 1.to_u32, u.ord_acq_rel, u.ord_acquire)
+    g_ios_vtbl[0] = bitcast[Usize](&msvcp_void)
+    g_streambuf_vtbl[0] = bitcast[Usize](&msvcp_void)
+    g_streambuf_vtbl[1] = bitcast[Usize](&msvcp_void)
+    g_streambuf_vtbl[2] = bitcast[Usize](&msvcp_void)
+    g_streambuf_vtbl[3] = bitcast[Usize](&msvcp_streambuf_sputc)
+    g_streambuf_vtbl[4] = bitcast[Usize](&msvcp_ret_neg1)
+    g_streambuf_vtbl[5] = bitcast[Usize](&msvcp_ret_zero)
+    g_streambuf_vtbl[6] = bitcast[Usize](&msvcp_ret_neg1)
+    g_streambuf_vtbl[7] = bitcast[Usize](&msvcp_ret_neg1)
+    g_streambuf_vtbl[8] = bitcast[Usize](&msvcp_streambuf_xsgetn)
+    g_streambuf_vtbl[9] = bitcast[Usize](&msvcp_streambuf_sputn)
+    g_streambuf_vtbl[10] = bitcast[Usize](&msvcp_sret_zero)
+    g_streambuf_vtbl[11] = bitcast[Usize](&msvcp_sret_zero)
+    g_streambuf_vtbl[12] = bitcast[Usize](&msvcp_ret_this_arg2)
+    g_streambuf_vtbl[13] = bitcast[Usize](&msvcp_ret_zero)
+    g_streambuf_vtbl[14] = bitcast[Usize](&msvcp_void_arg)
+    init_std_ostream(&g_std_cout[0], &g_std_cout_buf[0])
+    init_std_ostream(&g_std_cerr[0], &g_std_cerr_buf[0])
+    (&g_std_streams_init).atomic_store(2.to_u32, u.ord_release)
+    return
+  end
+  while (&g_std_streams_init).atomic_load(u.ord_acquire) != 2
+    Atomic.pause()
+  end
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_ctor(this_p: Ptr[Void]?) -> Ptr[Void]?
+  if this_p != nil
+    msvcp_streambuf_init0(this_p)
+  end
+  this_p
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_ctor(this_p: Ptr[Void]?) -> Ptr[Void]?
+  if this_p != nil
+    init_basic_ios_fields(bitcast[Ptr[U8]](this_p), nil)
+  end
+  this_p
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_stream_ctor(this_p: Ptr[Void]?, sb: Ptr[Void]?, _is_std: U8, is_most_derived: I32) -> Ptr[Void]?
+  if this_p == nil
+    return nil
+  end
+  ensure_std_streams_init()
+  words = bitcast[Ptr[Usize]](this_p)
+  if is_most_derived != 0
+    words[0] = bitcast[Usize](&g_ostream_vbtable[0])
+  end
+  ios_off: Isize = 8
+  vb = words[0]
+  if vb != 0
+    ios_off = bitcast[Ptr[I32]](vb + 4).*.to_isize
+  end
+  ios_b = bitcast[Ptr[U8]]((bitcast[Usize](this_p).to_isize + ios_off).to_usize)
+  if is_most_derived != 0
+    u.write_u64_le(ios_b, 0x00, bitcast[Usize](&g_ios_vtbl[0]).to_u64)
+  end
+  init_basic_ios_fields(ios_b, sb)
+  this_p
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_init0(this_p: Ptr[Void]?) -> Void
+  if this_p == nil
+    return
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  base = bitcast[Usize](b)
+  u.write_u64_le(b, 8, 0)
+  u.write_u64_le(b, 16, 0)
+  u.write_u64_le(b, 24, (base + 8).to_u64)
+  u.write_u64_le(b, 32, (base + 16).to_u64)
+  u.write_u64_le(b, 40, 0)
+  u.write_u64_le(b, 48, 0)
+  u.write_u64_le(b, 56, (base + 40).to_u64)
+  u.write_u64_le(b, 64, (base + 48).to_u64)
+  u.write_u32_le(b, 72, 0)
+  u.write_u32_le(b, 80, 0)
+  u.write_u64_le(b, 88, (base + 72).to_u64)
+  u.write_u64_le(b, 96, (base + 80).to_u64)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_init6(
+  this_p: Ptr[Void]?,
+  gf: Ptr[Void]?,
+  gn: Ptr[Void]?,
+  gc: Ptr[Void]?,
+  pf: Ptr[Void]?,
+  pn: Ptr[Void]?,
+  pc: Ptr[Void]?
+) -> Void
+  if this_p == nil
+    return
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  u.write_u64_le(b, 24, bitcast[Usize](gf).to_u64)
+  u.write_u64_le(b, 56, bitcast[Usize](gn).to_u64)
+  u.write_u64_le(b, 88, bitcast[Usize](gc).to_u64)
+  u.write_u64_le(b, 32, bitcast[Usize](pf).to_u64)
+  u.write_u64_le(b, 64, bitcast[Usize](pn).to_u64)
+  u.write_u64_le(b, 96, bitcast[Usize](pc).to_u64)
+end
+
+@[nogc]
+priv def sb_ensure_ptrs(b: Ptr[U8]) -> Void
+  if u.read_u64_le(b, 24) == 0
+    msvcp_streambuf_init0(bitcast[Ptr[Void]?](b))
+  end
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_eback(this_p: Ptr[Void]?) -> Ptr[U8]?
+  if this_p == nil
+    return nil
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  igf = u.read_u64_le(b, 24).to_usize
+  bitcast[Ptr[U8]?](bitcast[Ptr[U64]](igf).*.to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_gptr(this_p: Ptr[Void]?) -> Ptr[U8]?
+  if this_p == nil
+    return nil
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  ign = u.read_u64_le(b, 56).to_usize
+  bitcast[Ptr[U8]?](bitcast[Ptr[U64]](ign).*.to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_egptr(this_p: Ptr[Void]?) -> Ptr[U8]?
+  if this_p == nil
+    return nil
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  ign = u.read_u64_le(b, 56).to_usize
+  igc = u.read_u64_le(b, 88).to_usize
+  gn = bitcast[Ptr[U64]](ign).*.to_usize
+  gc = bitcast[Ptr[I32]](igc).*.to_isize
+  bitcast[Ptr[U8]?]((gn.to_isize + gc).to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_pbase(this_p: Ptr[Void]?) -> Ptr[U8]?
+  if this_p == nil
+    return nil
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  ipf = u.read_u64_le(b, 32).to_usize
+  bitcast[Ptr[U8]?](bitcast[Ptr[U64]](ipf).*.to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_pptr(this_p: Ptr[Void]?) -> Ptr[U8]?
+  if this_p == nil
+    return nil
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  ipn = u.read_u64_le(b, 64).to_usize
+  bitcast[Ptr[U8]?](bitcast[Ptr[U64]](ipn).*.to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_epptr(this_p: Ptr[Void]?) -> Ptr[U8]?
+  if this_p == nil
+    return nil
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  ipn = u.read_u64_le(b, 64).to_usize
+  ipc = u.read_u64_le(b, 96).to_usize
+  pn = bitcast[Ptr[U64]](ipn).*.to_usize
+  pc = bitcast[Ptr[I32]](ipc).*.to_isize
+  bitcast[Ptr[U8]?]((pn.to_isize + pc).to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_setg(this_p: Ptr[Void]?, first: Ptr[U8]?, nxt: Ptr[U8]?, last: Ptr[U8]?) -> Void
+  if this_p == nil
+    return
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  igf = u.read_u64_le(b, 24).to_usize
+  ign = u.read_u64_le(b, 56).to_usize
+  igc = u.read_u64_le(b, 88).to_usize
+  bitcast[Ptr[U64]](igf).* = bitcast[Usize](first).to_u64
+  bitcast[Ptr[U64]](ign).* = bitcast[Usize](nxt).to_u64
+  bitcast[Ptr[I32]](igc).* = (bitcast[Usize](last).to_isize - bitcast[Usize](nxt).to_isize).to_i32
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_setp3(this_p: Ptr[Void]?, first: Ptr[U8]?, nxt: Ptr[U8]?, last: Ptr[U8]?) -> Void
+  if this_p == nil
+    return
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  ipf = u.read_u64_le(b, 32).to_usize
+  ipn = u.read_u64_le(b, 64).to_usize
+  ipc = u.read_u64_le(b, 96).to_usize
+  bitcast[Ptr[U64]](ipf).* = bitcast[Usize](first).to_u64
+  bitcast[Ptr[U64]](ipn).* = bitcast[Usize](nxt).to_u64
+  bitcast[Ptr[I32]](ipc).* = (bitcast[Usize](last).to_isize - bitcast[Usize](nxt).to_isize).to_i32
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_setp2(this_p: Ptr[Void]?, first: Ptr[U8]?, last: Ptr[U8]?) -> Void
+  msvcp_streambuf_setp3(this_p, first, first, last)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_streambuf_gbump(this_p: Ptr[Void]?, off: I32) -> Void
+  if this_p == nil
+    return
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  sb_ensure_ptrs(b)
+  ign = u.read_u64_le(b, 56).to_usize
+  igc = u.read_u64_le(b, 88).to_usize
+  gn = bitcast[Ptr[U64]](ign).*.to_usize
+  bitcast[Ptr[U64]](ign).* = (gn.to_isize + off.to_isize).to_u64
+  bitcast[Ptr[I32]](igc).* = bitcast[Ptr[I32]](igc).* - off
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_fill_const(this_p: Ptr[Void]?) -> I8
+  if this_p == nil
+    return 32
+  end
+  ch = bitcast[Ptr[U8]](this_p)[0x58]
+  if ch == 0
+    return 32
+  end
+  bitcast[I8](ch)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_rdbuf_get(this_p: Ptr[Void]?) -> Ptr[Void]?
+  if this_p == nil
+    return nil
+  end
+  bitcast[Ptr[Void]?](u.read_u64_le(bitcast[Ptr[U8]](this_p), 0x48).to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_rdbuf_set(this_p: Ptr[Void]?, sb: Ptr[Void]?) -> Ptr[Void]?
+  if this_p == nil
+    return nil
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  old = bitcast[Ptr[Void]?](u.read_u64_le(b, 0x48).to_usize)
+  u.write_u64_le(b, 0x48, bitcast[Usize](sb).to_u64)
+  old
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_tie_get(this_p: Ptr[Void]?) -> Ptr[Void]?
+  if this_p == nil
+    return nil
+  end
+  bitcast[Ptr[Void]?](u.read_u64_le(bitcast[Ptr[U8]](this_p), 0x50).to_usize)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_flags_get(this_p: Ptr[Void]?) -> I32
+  if this_p == nil
+    return 0x201
+  end
+  u.read_u32_le(bitcast[Ptr[U8]](this_p), 0x18).to_i32
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_good(this_p: Ptr[Void]?) -> U8
+  if this_p == nil
+    return 0
+  end
+  if u.read_u32_le(bitcast[Ptr[U8]](this_p), 0x10) == 0
+    return 1
+  end
+  0
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_width_get(this_p: Ptr[Void]?) -> I64
+  if this_p == nil
+    return 0
+  end
+  u.read_u64_le(bitcast[Ptr[U8]](this_p), 0x28).to_i64
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_width_set(this_p: Ptr[Void]?, v: I64) -> I64
+  if this_p == nil
+    return 0
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  old = u.read_u64_le(b, 0x28).to_i64
+  u.write_u64_le(b, 0x28, v.to_u64)
+  old
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_prec_get(this_p: Ptr[Void]?) -> I64
+  if this_p == nil
+    return 6
+  end
+  u.read_u64_le(bitcast[Ptr[U8]](this_p), 0x20).to_i64
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_prec_set(this_p: Ptr[Void]?, v: I64) -> I64
+  if this_p == nil
+    return 6
+  end
+  b = bitcast[Ptr[U8]](this_p)
+  old = u.read_u64_le(b, 0x20).to_i64
+  u.write_u64_le(b, 0x20, v.to_u64)
+  old
+end
+
+g_ios_xalloc_next: I32 = 1
+g_ios_word_lock: U32 = 0
+g_ios_word_stream: StaticArray[Usize, 256] = StaticArray[Usize, 256].zero()
+g_ios_word_idx: StaticArray[I32, 256] = StaticArray[I32, 256].zero()
+g_ios_iwords: StaticArray[I32, 256] = StaticArray[I32, 256].zero()
+g_ios_pwords: StaticArray[Usize, 256] = StaticArray[Usize, 256].zero()
+g_ios_word_count: Usize = 0
+
+@[nogc]
+priv def ios_word_find_or_alloc(this_p: Ptr[Void]?, idx: I32) -> Usize
+  key = bitcast[Usize](this_p)
+  while !(&g_ios_word_lock).atomic_cas(0.to_u32, 1.to_u32, u.ord_acquire, u.ord_monotonic)
+    Atomic.pause()
+  end
+  n = g_ios_word_count
+  i: Usize = 0
+  while i < n
+    if g_ios_word_stream[i] == key and g_ios_word_idx[i] == idx
+      (&g_ios_word_lock).atomic_store(0.to_u32, u.ord_release)
+      return i
+    end
+    i += 1
+  end
+  slot: Usize = (idx & 255).to_usize
+  if n < 256
+    slot = n
+    g_ios_word_stream[slot] = key
+    g_ios_word_idx[slot] = idx
+    g_ios_iwords[slot] = 0
+    g_ios_pwords[slot] = 0
+    g_ios_word_count = n + 1
+  end
+  (&g_ios_word_lock).atomic_store(0.to_u32, u.ord_release)
+  slot
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_xalloc() -> I32
+  (&g_ios_xalloc_next).atomic_add(1, u.ord_monotonic)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_iword(this_p: Ptr[Void]?, idx: I32) -> Ptr[I32]
+  slot = ios_word_find_or_alloc(this_p, idx)
+  &g_ios_iwords[slot]
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ios_pword(this_p: Ptr[Void]?, idx: I32) -> Ptr[Usize]
+  slot = ios_word_find_or_alloc(this_p, idx)
+  &g_ios_pwords[slot]
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ctype_toupper_char(_this_p: Ptr[Void]?, ch: I8) -> I8
+  if ch >= 97 and ch <= 122
+    return ch - 32
+  end
+  ch
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_ctype_widen_range(_this_p: Ptr[Void]?, first_opt: Ptr[U8]?, last_opt: Ptr[U8]?, dst_opt: Ptr[U8]?) -> Ptr[U8]?
+  if first_opt == nil or last_opt == nil or dst_opt == nil
+    return last_opt
+  end
+  first = bitcast[Ptr[U8]](first_opt)
+  last = bitcast[Ptr[U8]](last_opt)
+  dst = bitcast[Ptr[U8]](dst_opt)
+  n = bitcast[Usize](last) - bitcast[Usize](first)
+  if n > 0
+    u.copy_bytes(dst, first, n)
+  end
+  last_opt
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_fiopen_a(filename: Ptr[U8]?, mode: I32, _prot: I32) -> Ptr[Void]?
+  if filename == nil
+    return nil
+  end
+  posix_opt = win_to_posix_a(bitcast[Ptr[U8]](filename))
+  if posix_opt == nil
+    return nil
+  end
+  posix_p = bitcast[Ptr[U8]](posix_opt)
+  defer u.free(bitcast[Ptr[Void]?](posix_p))
+
+  is_in = (mode & 1) != 0
+  is_out = (mode & 2) != 0
+  is_app = (mode & 8) != 0
+  is_trunc = (mode & 16) != 0
+  m = "rb".cstr
+  if is_app
+    if is_in
+      m = "a+b".cstr
+    else
+      m = "ab".cstr
+    end
+  elsif is_out and is_in
+    if is_trunc
+      m = "w+b".cstr
+    else
+      m = "r+b".cstr
+    end
+  elsif is_out
+    m = "wb".cstr
+  end
+  fopen(posix_p, m)
+end
+
+@[callconv("win64")] @[nogc]
+priv def msvcp_random_device() -> U32
+  v: U32 = 0x5A3C96A5
+  _ = u.getrandom(bitcast[Ptr[U8]](&v), 4, 0)
+  v
+end
+
+@[callconv("win64")] @[nogc]
+def thunk_thrd_join(_thr_hnd: Usize, _thr_id: U32, res_out: Ptr[I32]?) -> I32
+  if _thr_hnd != 0
+    _ = os_thunks.thunk_wait_for_single_object(_thr_hnd, 0xFFFFFFFF)
+  end
+  if res_out != nil
+    bitcast[Ptr[I32]](res_out).* = 0
+  end
+  thrd_success
+end
+
 @[callconv("win64")] @[nogc]
 priv def msvcp_time_get_put(_this_p: Ptr[Void]?, sret_opt: Ptr[U8]?, iter_first: Ptr[Void]?) -> Ptr[U8]?
   if sret_opt != nil
@@ -3578,6 +4082,8 @@ priv def resolve_crt_ucrt_and_threads(func_name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&thunk_thrd_sleep)
   elsif u.span_eql_str(func_name, "_Thrd_yield")
     return bitcast[Usize](&thunk_thrd_yield)
+  elsif u.span_eql_str(func_name, "_Thrd_join")
+    return bitcast[Usize](&thunk_thrd_join)
   elsif u.span_eql_str(func_name, "_Xtime_get_ticks")
     return bitcast[Usize](&thunk_xtime_get_ticks)
   elsif u.span_eql_str(func_name, "_Query_perf_counter")
@@ -3602,8 +4108,10 @@ end
 priv def resolve_crt_msvcp(func_name: u.ByteSpan) -> Usize?
   # Data exports
   if u.span_eql_str(func_name, "?cerr@std@@3V?$basic_ostream@DU?$char_traits@D@std@@@1@A")
+    ensure_std_streams_init()
     return bitcast[Usize](&g_std_cerr[0])
   elsif u.span_eql_str(func_name, "?cout@std@@3V?$basic_ostream@DU?$char_traits@D@std@@@1@A")
+    ensure_std_streams_init()
     return bitcast[Usize](&g_std_cout[0])
   elsif u.span_eql_str(func_name, "?_Raise_handler@std@@3P6AXAEBVexception@stdext@@@ZEA")
     return bitcast[Usize](&g_std_raise_handler)
@@ -3624,11 +4132,19 @@ priv def resolve_crt_msvcp(func_name: u.ByteSpan) -> Usize?
   # Locale, Facet, Lockit, Locinfo, Errors
   elsif u.span_eql_str(func_name, "??0_Lockit@std@@QEAA@H@Z") or u.span_eql_str(func_name, "??0_Locinfo@std@@QEAA@PEBD@Z") or u.span_eql_str(func_name, "??0facet@locale@std@@IEAA@_K@Z") or u.span_eql_str(func_name, "??0?$codecvt@_WDU_Mbstatet@@@std@@QEAA@_K@Z") or u.span_eql_str(func_name, "??0?$basic_iostream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@@Z")
     return bitcast[Usize](&msvcp_ctor_this_arg)
-  elsif u.span_eql_str(func_name, "??0?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAA@XZ") or u.span_eql_str(func_name, "??0?$basic_ios@DU?$char_traits@D@std@@@std@@IEAA@XZ") or u.span_eql_str(func_name, "?flush@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@XZ") or u.span_eql_str(func_name, "??0?$basic_ios@_WU?$char_traits@_W@std@@@std@@IEAA@XZ") or u.span_eql_str(func_name, "??0?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@IEAA@XZ")
+  elsif u.span_eql_str(func_name, "??0?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAA@XZ")
+    return bitcast[Usize](&msvcp_streambuf_ctor)
+  elsif u.span_eql_str(func_name, "??0?$basic_ios@DU?$char_traits@D@std@@@std@@IEAA@XZ")
+    return bitcast[Usize](&msvcp_ios_ctor)
+  elsif u.span_eql_str(func_name, "?flush@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@XZ") or u.span_eql_str(func_name, "??0?$basic_ios@_WU?$char_traits@_W@std@@@std@@IEAA@XZ") or u.span_eql_str(func_name, "??0?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@IEAA@XZ")
     return bitcast[Usize](&msvcp_ctor_this)
-  elsif u.span_eql_str(func_name, "??0?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z") or u.span_eql_str(func_name, "??0?$basic_istream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z") or u.span_eql_str(func_name, "??0?$basic_istream@_WU?$char_traits@_W@std@@@std@@QEAA@PEAV?$basic_streambuf@_WU?$char_traits@_W@std@@@1@_N@Z")
+  elsif u.span_eql_str(func_name, "??0?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z") or u.span_eql_str(func_name, "??0?$basic_istream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z")
+    return bitcast[Usize](&msvcp_stream_ctor)
+  elsif u.span_eql_str(func_name, "??0?$basic_istream@_WU?$char_traits@_W@std@@@std@@QEAA@PEAV?$basic_streambuf@_WU?$char_traits@_W@std@@@1@_N@Z")
     return bitcast[Usize](&msvcp_ctor_this_arg2)
-  elsif u.span_eql_str(func_name, "??1_Lockit@std@@QEAA@XZ") or u.span_eql_str(func_name, "??1_Locinfo@std@@QEAA@XZ") or u.span_eql_str(func_name, "??1facet@locale@std@@MEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "?_Init@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXXZ") or u.span_eql_str(func_name, "?_Lock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ") or u.span_eql_str(func_name, "?_Unlock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ") or u.span_eql_str(func_name, "??1?$basic_ios@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_ostream@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??_D?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAXXZ") or u.span_eql_str(func_name, "?_Osfx@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAXXZ") or u.span_eql_str(func_name, "??1?$basic_istream@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_iostream@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_ios@_WU?$char_traits@_W@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_istream@_WU?$char_traits@_W@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "?_Init@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@IEAAXXZ") or u.span_eql_str(func_name, "??1?$codecvt@_WDU_Mbstatet@@@std@@MEAA@XZ")
+  elsif u.span_eql_str(func_name, "?_Init@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXXZ")
+    return bitcast[Usize](&msvcp_streambuf_init0)
+  elsif u.span_eql_str(func_name, "??1_Lockit@std@@QEAA@XZ") or u.span_eql_str(func_name, "??1_Locinfo@std@@QEAA@XZ") or u.span_eql_str(func_name, "??1facet@locale@std@@MEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "?_Lock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ") or u.span_eql_str(func_name, "?_Unlock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ") or u.span_eql_str(func_name, "??1?$basic_ios@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_ostream@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??_D?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAXXZ") or u.span_eql_str(func_name, "?_Osfx@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAXXZ") or u.span_eql_str(func_name, "??1?$basic_istream@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_iostream@DU?$char_traits@D@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_ios@_WU?$char_traits@_W@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_istream@_WU?$char_traits@_W@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "??1?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAA@XZ") or u.span_eql_str(func_name, "?_Init@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@IEAAXXZ") or u.span_eql_str(func_name, "??1?$codecvt@_WDU_Mbstatet@@@std@@MEAA@XZ")
     return bitcast[Usize](&msvcp_void)
   elsif u.span_eql_str(func_name, "?imbue@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAXAEBVlocale@2@@Z")
     return bitcast[Usize](&msvcp_void_arg)
@@ -3728,6 +4244,74 @@ priv def resolve_crt_msvcp(func_name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&msvcp_ios_widen)
   elsif u.span_eql_str(func_name, "?uncaught_exception@std@@YA_NXZ")
     return bitcast[Usize](&msvcp_uncaught_exception)
+  elsif u.span_eql_str(func_name, "?_Fiopen@std@@YAPEAU_iobuf@@PEBDHH@Z")
+    return bitcast[Usize](&msvcp_fiopen_a)
+  elsif u.span_eql_str(func_name, "?_Random_device@std@@YAIXZ")
+    return bitcast[Usize](&msvcp_random_device)
+  elsif u.span_eql_str(func_name, "?setiosflags@std@@YA?AU?$_Smanip@H@1@H@Z")
+    return bitcast[Usize](&msvcp_sret_zero)
+  elsif u.span_eql_str(func_name, "?toupper@?$ctype@D@std@@QEBADD@Z")
+    return bitcast[Usize](&msvcp_ctype_toupper_char)
+  elsif u.span_eql_str(func_name, "?widen@?$ctype@D@std@@QEBAPEBDPEBD0PEAD@Z")
+    return bitcast[Usize](&msvcp_ctype_widen_range)
+  elsif u.span_eql_str(func_name, "?fill@?$basic_ios@DU?$char_traits@D@std@@@std@@QEBADXZ")
+    return bitcast[Usize](&msvcp_ios_fill_const)
+  elsif u.span_eql_str(func_name, "?rdbuf@?$basic_ios@DU?$char_traits@D@std@@@std@@QEBAPEAV?$basic_streambuf@DU?$char_traits@D@std@@@2@XZ")
+    return bitcast[Usize](&msvcp_ios_rdbuf_get)
+  elsif u.span_eql_str(func_name, "?rdbuf@?$basic_ios@DU?$char_traits@D@std@@@std@@QEAAPEAV?$basic_streambuf@DU?$char_traits@D@std@@@2@PEAV32@@Z")
+    return bitcast[Usize](&msvcp_ios_rdbuf_set)
+  elsif u.span_eql_str(func_name, "?tie@?$basic_ios@DU?$char_traits@D@std@@@std@@QEBAPEAV?$basic_ostream@DU?$char_traits@D@std@@@2@XZ")
+    return bitcast[Usize](&msvcp_ios_tie_get)
+  elsif u.span_eql_str(func_name, "?flags@ios_base@std@@QEBAHXZ")
+    return bitcast[Usize](&msvcp_ios_flags_get)
+  elsif u.span_eql_str(func_name, "?good@ios_base@std@@QEBA_NXZ")
+    return bitcast[Usize](&msvcp_ios_good)
+  elsif u.span_eql_str(func_name, "?width@ios_base@std@@QEBA_JXZ")
+    return bitcast[Usize](&msvcp_ios_width_get)
+  elsif u.span_eql_str(func_name, "?width@ios_base@std@@QEAA_J_J@Z")
+    return bitcast[Usize](&msvcp_ios_width_set)
+  elsif u.span_eql_str(func_name, "?precision@ios_base@std@@QEBA_JXZ")
+    return bitcast[Usize](&msvcp_ios_prec_get)
+  elsif u.span_eql_str(func_name, "?precision@ios_base@std@@QEAA_J_J@Z")
+    return bitcast[Usize](&msvcp_ios_prec_set)
+  elsif u.span_eql_str(func_name, "?xalloc@ios_base@std@@SAHXZ")
+    return bitcast[Usize](&msvcp_ios_xalloc)
+  elsif u.span_eql_str(func_name, "?iword@ios_base@std@@QEAAAEAJH@Z")
+    return bitcast[Usize](&msvcp_ios_iword)
+  elsif u.span_eql_str(func_name, "?pword@ios_base@std@@QEAAAEAPEAXH@Z")
+    return bitcast[Usize](&msvcp_ios_pword)
+  elsif u.span_eql_str(func_name, "?_Init@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAPEAD0PEAH001@Z")
+    return bitcast[Usize](&msvcp_streambuf_init6)
+  elsif u.span_eql_str(func_name, "?eback@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ")
+    return bitcast[Usize](&msvcp_streambuf_eback)
+  elsif u.span_eql_str(func_name, "?gptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ")
+    return bitcast[Usize](&msvcp_streambuf_gptr)
+  elsif u.span_eql_str(func_name, "?egptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ")
+    return bitcast[Usize](&msvcp_streambuf_egptr)
+  elsif u.span_eql_str(func_name, "?pbase@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ")
+    return bitcast[Usize](&msvcp_streambuf_pbase)
+  elsif u.span_eql_str(func_name, "?pptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ")
+    return bitcast[Usize](&msvcp_streambuf_pptr)
+  elsif u.span_eql_str(func_name, "?epptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ")
+    return bitcast[Usize](&msvcp_streambuf_epptr)
+  elsif u.span_eql_str(func_name, "?setg@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD00@Z")
+    return bitcast[Usize](&msvcp_streambuf_setg)
+  elsif u.span_eql_str(func_name, "?setp@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD00@Z")
+    return bitcast[Usize](&msvcp_streambuf_setp3)
+  elsif u.span_eql_str(func_name, "?setp@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD0@Z")
+    return bitcast[Usize](&msvcp_streambuf_setp2)
+  elsif u.span_eql_str(func_name, "?gbump@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXH@Z")
+    return bitcast[Usize](&msvcp_streambuf_gbump)
+  elsif u.span_eql_str(func_name, "?sgetn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEAA_JPEAD_J@Z")
+    return bitcast[Usize](&msvcp_streambuf_xsgetn)
+  elsif u.span_eql_str(func_name, "?pubsync@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QEAAHXZ")
+    return bitcast[Usize](&msvcp_ret_zero)
+  elsif u.span_eql_str(func_name, "??_D?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAXXZ")
+    return bitcast[Usize](&msvcp_void)
+  elsif u.span_eql_str(func_name, "??5?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@AEA_K@Z")
+    return bitcast[Usize](&msvcp_ret_this_arg)
+  elsif u.span_eql_str(func_name, "?seekg@?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@_JH@Z") or u.span_eql_str(func_name, "?seekp@?$basic_ostream@DU?$char_traits@D@std@@@std@@QEAAAEAV12@_JH@Z")
+    return bitcast[Usize](&msvcp_ret_this_arg2)
   end
   nil
 end

@@ -141,6 +141,8 @@ priv def resolve_ucrt_math(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&mc.thunk_log2)
   elsif u.eql_lit(name, "log2f")
     return bitcast[Usize](&mc.thunk_log2f)
+  elsif u.eql_lit(name, "logbf")
+    return bitcast[Usize](&mc.thunk_logbf)
   elsif u.eql_lit(name, "pow")
     return bitcast[Usize](&mc.thunk_pow)
   elsif u.eql_lit(name, "powf")
@@ -387,6 +389,18 @@ priv def resolve_ucrt_string_ctype(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&mc.thunk_wcsnlen)
   elsif u.eql_lit(name, "_mbspbrk")
     return bitcast[Usize](&mc.thunk_mbspbrk)
+  elsif u.eql_lit(name, "strncat")
+    return bitcast[Usize](&mc.thunk_strncat)
+  elsif u.eql_lit(name, "strcpy_s")
+    return bitcast[Usize](&mc.thunk_strcpy_s)
+  elsif u.eql_lit(name, "strncpy_s")
+    return bitcast[Usize](&mc.thunk_strncpy_s)
+  elsif u.eql_lit(name, "strncat_s")
+    return bitcast[Usize](&mc.thunk_strncat_s)
+  elsif u.eql_lit(name, "wcscpy_s")
+    return bitcast[Usize](&mc.thunk_wcscpy_s)
+  elsif u.eql_lit(name, "wcsncat_s")
+    return bitcast[Usize](&mc.thunk_wcsncat_s)
   end
   nil
 end
@@ -433,6 +447,8 @@ priv def resolve_ucrt_fs_stdio(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&fst.thunk_chsize_s)
   elsif u.eql_lit(name, "fopen")
     return bitcast[Usize](&fst.thunk_fopen)
+  elsif u.eql_lit(name, "fopen_s")
+    return bitcast[Usize](&fst.thunk_fopen_s)
   elsif u.eql_lit(name, "_wfopen")
     return bitcast[Usize](&fst.thunk_wfopen)
   elsif u.eql_lit(name, "fclose")
@@ -569,6 +585,8 @@ priv def resolve_ucrt_time_heap_rt(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&fst.thunk_sys_errlist)
   elsif u.eql_lit(name, "__sys_nerr")
     return bitcast[Usize](&fst.thunk_sys_nerr)
+  elsif u.eql_lit(name, "raise")
+    return bitcast[Usize](&fst.thunk_raise)
   end
   nil
 end
@@ -633,6 +651,28 @@ priv def resolve_kernel_ntdll(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&ue5.thunk_rtl_run_once_execute_once)
   elsif u.eql_lit(name, "RtlUTF8ToUnicodeN")
     return bitcast[Usize](&ue5.thunk_rtl_utf8_to_unicode_n)
+  elsif u.eql_lit(name, "GetThreadIdealProcessorEx")
+    return bitcast[Usize](&ue5.thunk_get_thread_ideal_processor_ex)
+  elsif u.eql_lit(name, "SetThreadGroupAffinity")
+    return bitcast[Usize](&ue5.thunk_set_thread_group_affinity)
+  elsif u.eql_lit(name, "GetNumaNodeProcessorMask")
+    return bitcast[Usize](&ue5.thunk_get_numa_node_processor_mask)
+  elsif u.eql_lit(name, "GetNumaNodeProcessorMaskEx")
+    return bitcast[Usize](&ue5.thunk_get_numa_node_processor_mask_ex)
+  elsif u.eql_lit(name, "GetNumaProcessorNode")
+    return bitcast[Usize](&ue5.thunk_get_numa_processor_node)
+  elsif u.eql_lit(name, "GetNumaProcessorNodeEx")
+    return bitcast[Usize](&ue5.thunk_get_numa_processor_node_ex)
+  elsif u.eql_lit(name, "SetConsoleTitleW")
+    return bitcast[Usize](&ue5.thunk_set_console_title_w)
+  elsif u.eql_lit(name, "GetOverlappedResultEx")
+    return bitcast[Usize](&ue5.thunk_get_overlapped_result_ex)
+  elsif u.eql_lit(name, "QueueUserAPC")
+    return bitcast[Usize](&ue5.thunk_queue_user_apc)
+  elsif u.eql_lit(name, "GetCurrentProcessorNumberEx")
+    return bitcast[Usize](&ue5.thunk_get_current_processor_number_ex)
+  elsif u.eql_lit(name, "GetProductInfo")
+    return bitcast[Usize](&ue5.thunk_get_product_info)
   end
   nil
 end
@@ -689,6 +729,32 @@ priv def resolve_advapi_crypt(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&ue5.thunk_cert_get_intended_key_usage)
   elsif u.eql_lit(name, "CertGetNameStringW")
     return bitcast[Usize](&ue5.thunk_cert_get_name_string_w)
+  elsif u.eql_lit(name, "RegisterEventSourceW")
+    return bitcast[Usize](&ue5.thunk_register_event_source_w)
+  elsif u.eql_lit(name, "ReportEventW")
+    return bitcast[Usize](&ue5.thunk_report_event_w)
+  elsif u.eql_lit(name, "DeregisterEventSource")
+    return bitcast[Usize](&ue5.thunk_deregister_event_source)
+  elsif u.eql_lit(name, "LookupPrivilegeValueW")
+    return bitcast[Usize](&ue5.thunk_lookup_privilege_value_w)
+  elsif u.eql_lit(name, "InitializeSecurityDescriptor")
+    return bitcast[Usize](&ue5.thunk_initialize_security_descriptor)
+  elsif u.eql_lit(name, "SetSecurityDescriptorDacl")
+    return bitcast[Usize](&ue5.thunk_set_security_descriptor_dacl)
+  elsif u.eql_lit(name, "RegEnumValueW")
+    return bitcast[Usize](&ue5.thunk_reg_enum_value_w)
+  elsif u.eql_lit(name, "CertOpenSystemStoreA")
+    return bitcast[Usize](&ue5.thunk_cert_open_system_store_a)
+  elsif u.eql_lit(name, "CertOpenSystemStoreW")
+    return bitcast[Usize](&ue5.thunk_cert_open_system_store_w)
+  elsif u.eql_lit(name, "CryptMsgClose")
+    return bitcast[Usize](&ue5.thunk_crypt_msg_close)
+  elsif u.eql_lit(name, "CryptMsgGetParam")
+    return bitcast[Usize](&ue5.thunk_crypt_msg_get_param)
+  elsif u.eql_lit(name, "CryptQueryObject")
+    return bitcast[Usize](&ue5.thunk_crypt_query_object)
+  elsif u.eql_lit(name, "CertFindExtension")
+    return bitcast[Usize](&ue5.thunk_cert_find_extension)
   end
   nil
 end
@@ -819,6 +885,10 @@ priv def resolve_gdi_dwm(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&ue5.thunk_set_text_color)
   elsif u.eql_lit(name, "SetWindowTheme")
     return bitcast[Usize](&ue5.thunk_set_window_theme)
+  elsif u.eql_lit(name, "TextOutW")
+    return bitcast[Usize](&ue5.thunk_text_out_w)
+  elsif u.eql_lit(name, "RoundRect")
+    return bitcast[Usize](&ue5.thunk_round_rect)
   end
   nil
 end
@@ -879,6 +949,20 @@ priv def resolve_user_imm(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&ue5.thunk_imm_set_candidate_window)
   elsif u.eql_lit(name, "ImmSetCompositionWindow")
     return bitcast[Usize](&ue5.thunk_imm_set_composition_window)
+  elsif u.eql_lit(name, "GetKeyboardLayoutList")
+    return bitcast[Usize](&ue5.thunk_get_keyboard_layout_list)
+  elsif u.eql_lit(name, "IsDialogMessageW")
+    return bitcast[Usize](&ue5.thunk_is_dialog_message_w)
+  elsif u.eql_lit(name, "GetSysColor")
+    return bitcast[Usize](&ue5.thunk_get_sys_color)
+  elsif u.eql_lit(name, "GetSysColorBrush")
+    return bitcast[Usize](&ue5.thunk_get_sys_color_brush)
+  elsif u.eql_lit(name, "RedrawWindow")
+    return bitcast[Usize](&ue5.thunk_redraw_window)
+  elsif u.eql_lit(name, "GetDCEx")
+    return bitcast[Usize](&ue5.thunk_get_dc_ex)
+  elsif u.eql_lit(name, "IsChild")
+    return bitcast[Usize](&ue5.thunk_is_child)
   end
   nil
 end
@@ -971,6 +1055,10 @@ priv def resolve_vcruntime(name: u.ByteSpan) -> Usize?
     return bitcast[Usize](&ue5.thunk_intrinsic_setjmp)
   elsif u.eql_lit(name, "__std_type_info_compare")
     return bitcast[Usize](&ue5.thunk_std_type_info_compare)
+  elsif u.eql_lit(name, "__std_type_info_name")
+    return bitcast[Usize](&ue5.thunk_std_type_info_name)
+  elsif u.eql_lit(name, "longjmp")
+    return bitcast[Usize](&ue5.thunk_longjmp)
   end
   nil
 end
@@ -1009,6 +1097,8 @@ def resolve_for_domain(domain: dll_domain.DllDomain, name: u.ByteSpan) -> Usize?
       return bitcast[Usize](&ue5.thunk_rtl_run_once_execute_once)
     elsif u.eql_lit(name, "RtlUTF8ToUnicodeN")
       return bitcast[Usize](&ue5.thunk_rtl_utf8_to_unicode_n)
+    elsif u.eql_lit(name, "RtlAreLongPathsEnabled")
+      return bitcast[Usize](&ue5.thunk_rtl_are_long_paths_enabled)
     end
     if is_ntdll_ucrt_sym(name)
       return resolve_ucrt_string_ctype(name)
