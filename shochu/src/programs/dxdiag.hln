@@ -124,7 +124,10 @@ def query_primary_adapter(info: Ptr[AdapterInfo]) -> Void
   fn_fac = bitcast[@[nogc] @[callconv("win64")] Fn(Ptr[U8]?, Ptr[Ptr[U8]?]) -> I32](p_fn)
 
   fac_ptr: Ptr[U8]? = nil
-  if fn_fac(nil, &fac_ptr) != 0 or fac_ptr == nil
+  if fn_fac(nil, &fac_ptr) != 0
+    return
+  end
+  if fac_ptr == nil
     return
   end
   fac_obj = bitcast[Ptr[ComObj]](fac_ptr)
@@ -132,7 +135,10 @@ def query_primary_adapter(info: Ptr[AdapterInfo]) -> Void
   fn_enum1 = bitcast[@[nogc] @[callconv("win64")] Fn(Ptr[U8], U32, Ptr[Ptr[U8]?]) -> I32](p_enum1)
 
   adp_ptr: Ptr[U8]? = nil
-  if fn_enum1(fac_ptr, 0, &adp_ptr) != 0 or adp_ptr == nil
+  if fn_enum1(fac_ptr, 0, &adp_ptr) != 0
+    return
+  end
+  if adp_ptr == nil
     return
   end
   adp_obj = bitcast[Ptr[ComObj]](adp_ptr)

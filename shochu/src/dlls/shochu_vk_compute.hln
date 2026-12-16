@@ -226,7 +226,8 @@ def entry() -> Void
   vk_unmap_mem(dev, mem)
 
   sm: U64 = 0
-  smci = VkShaderModuleCreateInfo.new(16, nil, 0, 228 * 4, bitcast[Ptr[U32]](&compute_spirv[0]))
+  spirv = compute_spirv
+  smci = VkShaderModuleCreateInfo.new(16, nil, 0, 228 * 4, bitcast[Ptr[U32]](&spirv[0]))
   if vk_create_sm(dev, &smci, nil, &sm) != 0
     k32_exit_process(49)
   end

@@ -170,31 +170,35 @@ def query_gpu(name_buf: Ptr[U8], vram_buf: Ptr[U8]) -> GpuInfo
     if pfn != nil
       fn_fac = bitcast[@[nogc] @[callconv("win64")] Fn(Ptr[U8]?, Ptr[Ptr[U8]?]) -> I32](pfn)
       fac_ptr: Ptr[U8]? = nil
-      if fn_fac(nil, &fac_ptr) == 0 and fac_ptr != nil
-        fac = bitcast[Ptr[ComObj]](fac_ptr)
-        fvtbl = fac.lp_vtbl
-        fn_enum = bitcast[@[nogc] @[callconv("win64")] Fn(Ptr[U8], U32, Ptr[Ptr[U8]?]) -> I32](fvtbl[12])
-        adp_ptr: Ptr[U8]? = nil
-        if fn_enum(fac_ptr, 0, &adp_ptr) == 0 and adp_ptr != nil
-          adp = bitcast[Ptr[ComObj]](adp_ptr)
-          avtbl = adp.lp_vtbl
-          fn_desc = bitcast[@[nogc] @[callconv("win64")] Fn(Ptr[U8], Ptr[DxgiAdapterDesc1]) -> I32](avtbl[10])
-          desc = DxgiAdapterDesc1.zero()
-          if fn_desc(adp_ptr, &desc) == 0
-            n: Usize = 0
-            while n < 127 and desc.description[n] != 0
-              ch = desc.description[n]
-              if ch < 128
-                name_buf[n] = ch.to_u8
-              else
-                name_buf[n] = 63
+      if fn_fac(nil, &fac_ptr) == 0
+        if fac_ptr != nil
+          fac = bitcast[Ptr[ComObj]](fac_ptr)
+          fvtbl = fac.lp_vtbl
+          fn_enum = bitcast[@[nogc] @[callconv("win64")] Fn(Ptr[U8], U32, Ptr[Ptr[U8]?]) -> I32](fvtbl[12])
+          adp_ptr: Ptr[U8]? = nil
+          if fn_enum(fac_ptr, 0, &adp_ptr) == 0
+            if adp_ptr != nil
+              adp = bitcast[Ptr[ComObj]](adp_ptr)
+              avtbl = adp.lp_vtbl
+              fn_desc = bitcast[@[nogc] @[callconv("win64")] Fn(Ptr[U8], Ptr[DxgiAdapterDesc1]) -> I32](avtbl[10])
+              desc = DxgiAdapterDesc1.zero()
+              if fn_desc(adp_ptr, &desc) == 0
+                n: Usize = 0
+                while n < 127 and desc.description[n] != 0
+                  ch = desc.description[n]
+                  if ch < 128
+                    name_buf[n] = ch.to_u8
+                  else
+                    name_buf[n] = 63
+                  end
+                  n += 1
+                end
+                if n > 0
+                  name_len = n
+                end
+                vram_bytes = desc.dedicated_video_memory.to_u64
               end
-              n += 1
             end
-            if n > 0
-              name_len = n
-            end
-            vram_bytes = desc.dedicated_video_memory.to_u64
           end
         end
       end

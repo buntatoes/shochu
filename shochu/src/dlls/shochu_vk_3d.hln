@@ -314,8 +314,10 @@ def entry() -> Void
 
   vsm: U64 = 0
   fsm: U64 = 0
-  vsm_ci = VkShaderModuleCreateInfo.new(16, nil, 0, 307 * 4, bitcast[Ptr[U32]](&vert3d_spirv[0]))
-  fsm_ci = VkShaderModuleCreateInfo.new(16, nil, 0, 125 * 4, bitcast[Ptr[U32]](&frag3d_spirv[0]))
+  vs_code = vert3d_spirv
+  fs_code = frag3d_spirv
+  vsm_ci = VkShaderModuleCreateInfo.new(16, nil, 0, 307 * 4, bitcast[Ptr[U32]](&vs_code[0]))
+  fsm_ci = VkShaderModuleCreateInfo.new(16, nil, 0, 125 * 4, bitcast[Ptr[U32]](&fs_code[0]))
   if vk_create_sm(dev, &vsm_ci, nil, &vsm) != 0
     k32_exit_process(66)
   end
