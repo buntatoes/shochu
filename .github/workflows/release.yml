@@ -40,7 +40,8 @@ jobs:
 
       - name: Install H compiler
         run: |
-          curl -fsSL https://h-lang.dev/install.sh | sh
+          curl -fsSL https://raw.githubusercontent.com/buntatoes/h-lang/main/site/install.sh -o /tmp/install-h.sh
+          sh /tmp/install-h.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/hlc" --version
 
@@ -145,7 +146,8 @@ jobs:
             pkg install -y curl ca_root_nss
           run: |
             set -eu
-            curl -fsSL https://h-lang.dev/install.sh | sh
+            curl -fsSL https://raw.githubusercontent.com/buntatoes/h-lang/main/site/install.sh -o /tmp/install-h.sh
+            sh /tmp/install-h.sh
             export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
             hlc --version
             ./build.sh test
