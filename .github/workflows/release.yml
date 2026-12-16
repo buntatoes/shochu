@@ -35,8 +35,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            clang lld llvm gcc gcc-multilib g++-multilib \
-            mingw-w64 gcc-aarch64-linux-gnu curl ca-certificates
+            clang lld llvm gcc gcc-multilib \
+            mingw-w64 curl ca-certificates
 
       - name: Install H compiler
         run: |
@@ -142,10 +142,7 @@ jobs:
           mem: 6G
           cpu: 4
           prepare: |
-            pkg install -y llvm20 curl ca_root_nss
-            ln -sf /usr/local/bin/clang20 /usr/local/bin/clang || true
-            ln -sf /usr/local/bin/ld.lld20 /usr/local/bin/ld.lld || true
-            ln -sf /usr/local/bin/llvm-strip20 /usr/local/bin/llvm-strip || true
+            pkg install -y curl ca_root_nss
           run: |
             set -eu
             curl -fsSL https://h-lang.dev/install.sh | sh
