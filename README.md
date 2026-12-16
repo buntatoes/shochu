@@ -25,6 +25,9 @@
 
 Shochu runs 64-bit and 32-bit Windows applications and games on Linux and FreeBSD `x86_64` as a ground-up replacement for Wine, with no external C or LGPL runtime libraries:
 
+> [!NOTE]
+> **Developer's Note:** AI was used throughout development of this project.
+
 - **Windows App and Game Execution:** Includes a standalone prefix bootstrapper, NT kernel daemon, ELF loaders/preloaders, and a PE64/PE32 (WoW64) loader for Windows executables and DLLs.
 - **Display and Graphics:** Supports X11/XWayland by default and opt-in native Wayland, with Vulkan 1.4 and OpenGL support. Tested on AMD RADV, with experimental profiles for NVIDIA and Intel GPUs.
 - **Audio and Controllers:** Outputs audio through PipeWire and ALSA, and supports DirectInput8, RawInput, and gamepads with rumble.
