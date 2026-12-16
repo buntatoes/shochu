@@ -103,7 +103,10 @@ def run_stream_diag(duration_ms: I64, freq_hz: F64, mode: String) -> I32
   ev: Ptr[IMMDeviceEnumeratorVtbl] = ev_opt
   dev_opt: Ptr[U8]? = nil
   f_def = ev.get_default_audio_endpoint
-  if f_def(enum_raw, 0, 0, &dev_opt) != 0 or dev_opt == nil
+  if f_def(enum_raw, 0, 0, &dev_opt) != 0
+    return 1
+  end
+  if dev_opt == nil
     return 1
   end
   dev_raw: Ptr[U8] = dev_opt
@@ -115,7 +118,10 @@ def run_stream_diag(duration_ms: I64, freq_hz: F64, mode: String) -> I32
   dv: Ptr[IMMDeviceVtbl] = dv_opt
   ac_opt: Ptr[U8]? = nil
   f_act = dv.activate
-  if f_act(dev_raw, nil, 0x17, nil, &ac_opt) != 0 or ac_opt == nil
+  if f_act(dev_raw, nil, 0x17, nil, &ac_opt) != 0
+    return 1
+  end
+  if ac_opt == nil
     return 1
   end
   ac_raw: Ptr[U8] = ac_opt
@@ -128,7 +134,10 @@ def run_stream_diag(duration_ms: I64, freq_hz: F64, mode: String) -> I32
 
   fmt_opt: Ptr[WaveFormatEx]? = nil
   f_mix = av.get_mix_format
-  if f_mix(ac_raw, &fmt_opt) != 0 or fmt_opt == nil
+  if f_mix(ac_raw, &fmt_opt) != 0
+    return 1
+  end
+  if fmt_opt == nil
     return 1
   end
   fmt: Ptr[WaveFormatEx] = fmt_opt
@@ -150,7 +159,11 @@ def run_stream_diag(duration_ms: I64, freq_hz: F64, mode: String) -> I32
   iid_rc = ComGuid.new(0xF294ACFC, 0x3146, 0x4483, [0xA7, 0xBF, 0xAD, 0xDC, 0xA7, 0xC2, 0x60, 0xE2])
   rc_opt: Ptr[U8]? = nil
   f_svc = av.get_service
-  if f_svc(ac_raw, bitcast[Ptr[U8]](&iid_rc), &rc_opt) != 0 or rc_opt == nil
+  if f_svc(ac_raw, bitcast[Ptr[U8]](&iid_rc), &rc_opt) != 0
+    puts("shochu-audio-diag: FAIL GetService(IAudioRenderClient)")
+    return 1
+  end
+  if rc_opt == nil
     puts("shochu-audio-diag: FAIL GetService(IAudioRenderClient)")
     return 1
   end

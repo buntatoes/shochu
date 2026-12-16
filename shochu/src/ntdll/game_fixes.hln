@@ -58,7 +58,7 @@ end
 
 @[nogc]
 def detect_env_app_id() -> u.ByteSpan
-  v0 = u.getenv("PISCO_APPID")
+  v0 = u.getenv("SHOCHU_APPID")
   if v0 != nil
     s = u.span_cstr(v0)
     if s.len > 0
@@ -84,7 +84,7 @@ end
 
 @[nogc]
 def detect_env_engine() -> u.ByteSpan
-  v = u.getenv("PISCO_ENGINE")
+  v = u.getenv("SHOCHU_ENGINE")
   if v != nil
     s = u.span_cstr(v)
     if s.len > 0

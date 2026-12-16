@@ -30,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Relicensed Shochu from `Apache-2.0` to `BSD-3-Clause` across `LICENSE`, `NOTICE`, badges, documentation, `szLicensing`, and source SPDX headers.
 
 ### Fixed
-- Fresh host source-build launch failure when launching games through Pisco.
+- Fresh host source-build launch failure when launching Windows games.
 - WASAPI/ALSA audio crackling and buffer latency issues (verified with audio regression tests).
 - Win64 XMM thunk ABI handling, UCRT/ordinal loader resolution, IOCP timeout waits, and window border client sizing.
 - Multi-monitor resolution detection, pointer confinement across monitors, and 9 Kings exit hang.

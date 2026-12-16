@@ -105,11 +105,11 @@ def test_win32_deep_bcrypt_utf16_and_dispatch() -> Void
   # 2. UTF-8 <-> UTF-16LE roundtrip
   wbuf = StaticArray[U16, 32].zero()
   wn = deep.thunk_multi_byte_to_wide_char(65001, 0, "Shochu!".cstr, -1, &wbuf[0], 32)
-  test.assert_eq_i64(wn.to_i64, 7, "MultiByteToWideChar len == 7")
+  test.assert_eq_i64(wn.to_i64, 8, "MultiByteToWideChar len == 8")
   abuf = StaticArray[U8, 32].zero()
   an = deep.thunk_wide_char_to_multi_byte(65001, 0, &wbuf[0], -1, &abuf[0], 32, nil, nil)
-  test.assert_eq_i64(an.to_i64, 7, "WideCharToMultiByte len == 7")
-  test.assert(u.eql_bytes(&abuf[0], 6, "Shochu!".cstr, 6), "UTF-8 roundtrip matches Shochu!")
+  test.assert_eq_i64(an.to_i64, 8, "WideCharToMultiByte len == 8")
+  test.assert(u.eql_bytes(&abuf[0], 7, "Shochu!".cstr, 7), "UTF-8 roundtrip matches Shochu!")
 
   # 3. SystemInfo, MemoryStatusEx, FormatMessage, domain dispatch isolation
   si = deep.SystemInfo {}

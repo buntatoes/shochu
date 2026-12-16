@@ -3315,11 +3315,8 @@ def query_wayland_sync_state() -> WaylandSyncState
   if !g_test_mode and !should_use_x11()
     _ = ensure_wl_client_connected()
   end
-  env_sync = getenv_span("PISCO_WAYLAND_EXPLICIT_SYNC")
-  env_tear = getenv_span("PISCO_WAYLAND_TEARING")
-  if env_tear == nil
-    env_tear = getenv_span("SHOCHU_WAYLAND_TEARING")
-  end
+  env_sync = getenv_span("SHOCHU_WAYLAND_EXPLICIT_SYNC")
+  env_tear = getenv_span("SHOCHU_WAYLAND_TEARING")
   resolve_wayland_sync_state(env_sync, env_tear, g_wl_client.has_drm_syncobj, g_wl_client.has_tearing_control)
 end
 
@@ -3376,7 +3373,7 @@ def should_use_x11() -> Bool
   end
   has_gamescope = getenv_span("GAMESCOPE_WAYLAND_DISPLAY") != nil
   has_wl = getenv_span("WAYLAND_DISPLAY") != nil
-  if decide_prefer_wayland_over_x11(false, false, display_probe.env_flag_enabled("PISCO_DISABLE_LEGACY_X11".cstr), has_wl, has_gamescope)
+  if decide_prefer_wayland_over_x11(false, false, display_probe.env_flag_enabled("SHOCHU_DISABLE_LEGACY_X11".cstr), has_wl, has_gamescope)
     return false
   end
   disp = u.getenv("DISPLAY".cstr)

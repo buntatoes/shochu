@@ -52,9 +52,6 @@ end
 def parse_env_refresh_hz() -> U32?
   raw_opt = u.getenv("SHOCHU_REFRESH_RATE".cstr)
   if raw_opt == nil
-    raw_opt = u.getenv("PISCO_REFRESH_RATE".cstr)
-  end
-  if raw_opt == nil
     return nil
   end
   v_opt = u.parse_u32(raw_opt, u.cstr_len(raw_opt))

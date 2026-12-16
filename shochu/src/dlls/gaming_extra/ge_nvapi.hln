@@ -406,7 +406,7 @@ def probe_win_env_profile(p: Ptr[NvApiProfile]) -> Void
   end
   p.forced = forced
   vendor_is_nv = false
-  n_gv = read_win_env_a("PISCO_GPU_VENDOR".cstr, &ebuf[0], 128)
+  n_gv = read_win_env_a("SHOCHU_GPU_VENDOR".cstr, &ebuf[0], 128)
   if n_gv > 0
     if gec.eql_ascii_ci_bytes(&ebuf[0], n_gv, "nvidia") or gec.eql_ascii_ci_bytes(&ebuf[0], n_gv, "0x10de") or gec.eql_ascii_ci_bytes(&ebuf[0], n_gv, "10de")
       vendor_is_nv = true

@@ -52,6 +52,7 @@ class ToolChain
   clang: String
   strip_bin: String
   ld_lld: String
+  unix_ld: String
   llvm_dlltool: String
   aarch64_cc: String
   has_cc_m32: Bool
@@ -69,6 +70,7 @@ class ToolChain
     @clang = ""
     @strip_bin = ""
     @ld_lld = ""
+    @unix_ld = ""
     @llvm_dlltool = ""
     @aarch64_cc = ""
     @has_cc_m32 = false
@@ -236,6 +238,7 @@ def probe_toolchain(cfg: BuildConfig, cache: run.FileHashCache) -> ToolChain
   tc.clang = proc.look_path("clang") ?? ""
   tc.strip_bin = proc.look_path("llvm-strip") ?? proc.look_path("strip") ?? "strip"
   tc.ld_lld = proc.look_path("ld.lld") ?? "ld.lld"
+  tc.unix_ld = proc.look_path("ld.lld") ?? proc.look_path("ld") ?? "ld.lld"
   tc.llvm_dlltool = proc.look_path("llvm-dlltool") ?? "llvm-dlltool"
   tc.aarch64_cc = proc.look_path("aarch64-linux-gnu-gcc") ?? ""
 
@@ -624,9 +627,19 @@ def make_preloader_task(
     end
   end
 
+  pre_ld = tc.ld_lld
+  if tc.host_os == "linux" and (arch == "x86_64" or arch == "i386" or arch == "x86")
+    pre_ld = tc.unix_ld
+  end
+  is_lld = str.ends_with(pre_ld, "ld.lld")
+
   ld_args = ["-m", emul, "-e", "_start", "-static"]
   if is_32_fixed
-    ld_args.push("--image-base=0x7d400000")
+    if is_lld
+      ld_args.push("--image-base=0x7d400000")
+    else
+      ld_args.push("-Ttext-segment=0x7d400000")
+    end
   else
     ld_args.push("-pie")
     ld_args.push("--no-dynamic-linker")
@@ -647,7 +660,7 @@ def make_preloader_task(
     "#{cfg.cache_dir}/stamps/pre_#{id_name}.stamp",
     [out_bin],
     ["#{cfg.cache_dir}/obj", path.dirname(out_bin), "#{cfg.cache_dir}/stamps"],
-    [run.CommandSpec.new(tc.hlc, hlc_args), run.CommandSpec.new(tc.ld_lld, ld_args)],
+    [run.CommandSpec.new(tc.hlc, hlc_args), run.CommandSpec.new(pre_ld, ld_args)],
     ["shochu/src/preloader/main.hln", "shochu/src/preloader/elf_util.hln"]
   )
 end
@@ -942,14 +955,22 @@ def run_build(cfg: BuildConfig) -> I32
         else
           proc.eputs("[shochu-build] warning: skipping #{arch} shochu-loader (missing cross C multilib/toolchain)")
         end
-        s1.push(make_preloader_task(cfg, tc, "ma_pre_#{arch}", arch, "#{udir}/shochu-preloader"))
+        if arch == "aarch64" and proc.look_path("ld.lld") == nil
+          proc.eputs("[shochu-build] warning: skipping aarch64 shochu-preloader (ld.lld not found)")
+        else
+          s1.push(make_preloader_task(cfg, tc, "ma_pre_#{arch}", arch, "#{udir}/shochu-preloader"))
+        end
       end
       if arch == "aarch64" and arch != host64_arch
         l64_opt = make_loader_task(cfg, tc, "ma_ldr64_#{arch}", "aarch64", true, "#{udir}/shochu64")
         if l64_opt != nil
           s1.push(l64_opt)
         end
-        s1.push(make_preloader_task(cfg, tc, "ma_pre64_#{arch}", "aarch64", "#{udir}/shochu64-preloader"))
+        if proc.look_path("ld.lld") == nil
+          proc.eputs("[shochu-build] warning: skipping aarch64 shochu64-preloader (ld.lld not found)")
+        else
+          s1.push(make_preloader_task(cfg, tc, "ma_pre64_#{arch}", "aarch64", "#{udir}/shochu64-preloader"))
+        end
       end
     end
   end

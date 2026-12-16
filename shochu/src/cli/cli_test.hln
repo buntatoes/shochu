@@ -8,8 +8,8 @@ import "std/str" as str
 import "core"
 
 def test_build_relative_libdir() -> Void
-  p1 = build_relative_libdir("/opt/pisco/files/bin", "/usr/local/bin", "/usr/local/lib")
-  t.assert_eq_str(p1, "/opt/pisco/files/bin/../lib", "FHS standard prefix")
+  p1 = build_relative_libdir("/opt/shochu/files/bin", "/usr/local/bin", "/usr/local/lib")
+  t.assert_eq_str(p1, "/opt/shochu/files/bin/../lib", "FHS standard prefix")
   p2 = build_relative_libdir("/custom/bin", "/usr/bin", "/usr/lib64")
   t.assert_eq_str(p2, "/custom/bin/../lib64", "custom lib64 prefix")
 end

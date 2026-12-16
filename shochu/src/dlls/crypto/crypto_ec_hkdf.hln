@@ -449,6 +449,17 @@ def u256_from_arr(arr: Ptr[U32]) -> U256
 end
 
 @[nogc]
+def u256_from_const(arr: StaticArray[U32, 8]) -> U256
+  r = U256.zero()
+  i: Usize = 0
+  while i < 8
+    r.w[i] = arr[i]
+    i += 1
+  end
+  r
+end
+
+@[nogc]
 def u256_is_zero(a: Ptr[U256]) -> Bool
   i: Usize = 0
   while i < 8
@@ -645,7 +656,7 @@ end
 
 @[nogc]
 def p256_fe_mul(a: Ptr[U256], b: Ptr[U256], out: Ptr[U256]) -> Void
-  mod_p = u256_from_arr(&p256_p_w[0])
+  mod_p = u256_from_const(p256_p_w)
   u256_mont_mul(a, b, &mod_p, p256_mu_p, out)
 end
 
@@ -656,13 +667,13 @@ end
 
 @[nogc]
 def p256_fe_add(a: Ptr[U256], b: Ptr[U256], out: Ptr[U256]) -> Void
-  mod_p = u256_from_arr(&p256_p_w[0])
+  mod_p = u256_from_const(p256_p_w)
   u256_mod_add(a, b, &mod_p, out)
 end
 
 @[nogc]
 def p256_fe_sub(a: Ptr[U256], b: Ptr[U256], out: Ptr[U256]) -> Void
-  mod_p = u256_from_arr(&p256_p_w[0])
+  mod_p = u256_from_const(p256_p_w)
   u256_mod_sub(a, b, &mod_p, out)
 end
 
@@ -842,14 +853,14 @@ end
 
 @[nogc]
 def p256_gen_point() -> P256Point
-  mod_p = u256_from_arr(&p256_p_w[0])
-  r2 = u256_from_arr(&p256_r2_p_w[0])
-  gx = u256_from_arr(&p256_gx_w[0])
-  gy = u256_from_arr(&p256_gy_w[0])
+  mod_p = u256_from_const(p256_p_w)
+  r2 = u256_from_const(p256_r2_p_w)
+  gx = u256_from_const(p256_gx_w)
+  gy = u256_from_const(p256_gy_w)
   g = P256Point.zero()
   u256_mont_mul(&gx, &r2, &mod_p, p256_mu_p, &g.x)
   u256_mont_mul(&gy, &r2, &mod_p, p256_mu_p, &g.y)
-  g.z = u256_from_arr(&p256_r1_p_w[0])
+  g.z = u256_from_const(p256_r1_p_w)
   g
 end
 
@@ -858,9 +869,9 @@ def p256_to_affine(pt: Ptr[P256Point], out_x: Ptr[U256], out_y: Ptr[U256]) -> Bo
   if u256_is_zero(&pt.z)
     return false
   end
-  mod_p = u256_from_arr(&p256_p_w[0])
-  p_m2 = u256_from_arr(&p256_p_m2_w[0])
-  r1 = u256_from_arr(&p256_r1_p_w[0])
+  mod_p = u256_from_const(p256_p_w)
+  p_m2 = u256_from_const(p256_p_m2_w)
+  r1 = u256_from_const(p256_r1_p_w)
   zinv = U256.zero()
   u256_mont_pow(&pt.z, &p_m2, &r1, &mod_p, p256_mu_p, &zinv)
   zinv2 = U256.zero()
@@ -878,11 +889,11 @@ end
 
 @[nogc]
 def p256_is_valid_affine(x: Ptr[U256], y: Ptr[U256]) -> Bool
-  mod_p = u256_from_arr(&p256_p_w[0])
+  mod_p = u256_from_const(p256_p_w)
   if u256_gte(x, &mod_p) or u256_gte(y, &mod_p)
     return false
   end
-  r2 = u256_from_arr(&p256_r2_p_w[0])
+  r2 = u256_from_const(p256_r2_p_w)
   xm = U256.zero()
   ym = U256.zero()
   u256_mont_mul(x, &r2, &mod_p, p256_mu_p, &xm)
@@ -897,7 +908,7 @@ def p256_is_valid_affine(x: Ptr[U256], y: Ptr[U256]) -> Bool
   three_x = U256.zero()
   p256_fe_add(&xm, &xm, &three_x)
   p256_fe_add(&three_x, &xm, &three_x)
-  b_plain = u256_from_arr(&p256_b_w[0])
+  b_plain = u256_from_const(p256_b_w)
   bm = U256.zero()
   u256_mont_mul(&b_plain, &r2, &mod_p, p256_mu_p, &bm)
   rhs = U256.zero()
@@ -908,7 +919,7 @@ end
 
 @[nogc]
 def p256_reduce_n(x: Ptr[U256], out: Ptr[U256]) -> Void
-  mod_n = u256_from_arr(&p256_n_w[0])
+  mod_n = u256_from_const(p256_n_w)
   r = x.*
   if u256_gte(&r, &mod_n)
     borrow: U64 = 0
@@ -946,7 +957,7 @@ def p256_keygen_deterministic(seed32: Ptr[U8], sec32: Ptr[U8], pub65: Ptr[U8]) -
   d = U256.zero()
   cand = StaticArray[U8, 32].zero()
   st.mem_copy(&cand[0], seed32, 32)
-  mod_n = u256_from_arr(&p256_n_w[0])
+  mod_n = u256_from_const(p256_n_w)
   attempt: Usize = 0
   while attempt < 16
     u256_from_be(&cand[0], &d)
@@ -976,10 +987,10 @@ end
 
 @[nogc]
 def p256_sign(sec32: Ptr[U8], hash_ptr: Ptr[U8], hash_len: Usize, sig64: Ptr[U8]) -> Bool
-  mod_n = u256_from_arr(&p256_n_w[0])
-  n_m2 = u256_from_arr(&p256_n_m2_w[0])
-  r1_n = u256_from_arr(&p256_r1_n_w[0])
-  r2_n = u256_from_arr(&p256_r2_n_w[0])
+  mod_n = u256_from_const(p256_n_w)
+  n_m2 = u256_from_const(p256_n_m2_w)
+  r1_n = u256_from_const(p256_r1_n_w)
+  r2_n = u256_from_const(p256_r2_n_w)
 
   d = U256.zero()
   u256_from_be(sec32, &d)
@@ -1067,10 +1078,10 @@ def p256_verify(pub65: Ptr[U8], hash_ptr: Ptr[U8], hash_len: Usize, sig64: Ptr[U
     return false
   end
 
-  mod_n = u256_from_arr(&p256_n_w[0])
-  n_m2 = u256_from_arr(&p256_n_m2_w[0])
-  r1_n = u256_from_arr(&p256_r1_n_w[0])
-  r2_n = u256_from_arr(&p256_r2_n_w[0])
+  mod_n = u256_from_const(p256_n_w)
+  n_m2 = u256_from_const(p256_n_m2_w)
+  r1_n = u256_from_const(p256_r1_n_w)
+  r2_n = u256_from_const(p256_r2_n_w)
 
   r = U256.zero()
   s = U256.zero()
@@ -1103,12 +1114,12 @@ def p256_verify(pub65: Ptr[U8], hash_ptr: Ptr[U8], hash_len: Usize, sig64: Ptr[U
   u256_mont_from(&u1m, &mod_n, p256_mu_n, &u1)
   u256_mont_from(&u2m, &mod_n, p256_mu_n, &u2)
 
-  mod_p = u256_from_arr(&p256_p_w[0])
-  r2_p = u256_from_arr(&p256_r2_p_w[0])
+  mod_p = u256_from_const(p256_p_w)
+  r2_p = u256_from_const(p256_r2_p_w)
   q_pt = P256Point.zero()
   u256_mont_mul(&qx, &r2_p, &mod_p, p256_mu_p, &q_pt.x)
   u256_mont_mul(&qy, &r2_p, &mod_p, p256_mu_p, &q_pt.y)
-  q_pt.z = u256_from_arr(&p256_r1_p_w[0])
+  q_pt.z = u256_from_const(p256_r1_p_w)
 
   g = p256_gen_point()
   p1 = P256Point.zero()

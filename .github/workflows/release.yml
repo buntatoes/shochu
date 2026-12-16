@@ -1,0 +1,258 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-x86_64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ inputs.version }}"
+          else
+            VER="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Install toolchain dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang lld llvm gcc gcc-multilib g++-multilib \
+            mingw-w64 gcc-aarch64-linux-gnu curl ca-certificates
+
+      - name: Install H compiler
+        run: |
+          curl -fsSL https://h-lang.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/hlc" --version
+
+      - name: Run unit and contract tests
+        run: ./build.sh test
+
+      - name: Build Shochu Linux x86_64 (full host + Windows PE DLLs)
+        run: ./build.sh --optimize=ReleaseSafe --with-pe-dlls=true --multi-arch=true
+
+      - name: Smoke test Linux build
+        run: |
+          ./out/bin/shochu --version || true
+          ./out/bin/shochupath -h >/dev/null
+          test -x ./out/bin/shochu
+          test -x ./out/bin/shochuserver
+          test -f ./out/lib/libshochu_ntdll.so
+          test -d ./out/lib/shochu/x86_64-windows
+
+      - name: Package Linux x86_64 release tarball
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          STAGE="dist/shochu-${VER}-linux-x86_64"
+          rm -rf dist
+          mkdir -p "$STAGE"
+          cp -a out/* "$STAGE/"
+          cp README.md LICENSE NOTICE SHOCHU.md CHANGELOG.md VERSION "$STAGE/"
+          tar --owner=0 --group=0 --numeric-owner -C dist -czf "dist/shochu-${VER}-linux-x86_64.tar.gz" "shochu-${VER}-linux-x86_64"
+          mkdir -p pe-windows
+          cp -a out/lib/shochu/*-windows pe-windows/
+
+      - name: Scan Linux release archive
+        run: |
+          python3 - << 'PY'
+          import tarfile, subprocess, tempfile, pathlib, re
+
+          dist = pathlib.Path("dist")
+          tarballs = list(dist.glob("shochu-*-linux-x86_64.tar.gz"))
+          assert len(tarballs) == 1, f"Expected 1 tarball, found {tarballs}"
+          bad = [
+              ("secret", re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY)")),
+              ("local_home", re.compile(r"/home/(?!runner/)")),
+          ]
+          hits = []
+          with tempfile.TemporaryDirectory() as td:
+              with tarfile.open(tarballs[0], "r:gz") as tf:
+                  tf.extractall(td, filter="data")
+              for p in pathlib.Path(td).rglob("*"):
+                  if not p.is_file():
+                      continue
+                  if p.parent.name == "bin" or p.suffix == ".so":
+                      out = subprocess.check_output(["strings", str(p)], text=True, errors="replace")
+                  elif p.suffix in (".md", ".txt", ".inf", ".desktop"):
+                      out = p.read_text(errors="replace")
+                  else:
+                      continue
+                  for name, rx in bad:
+                      m = rx.search(out)
+                      if m:
+                          hits.append((str(p.relative_to(td)), name, m.group(0)))
+          print(f"Linux archive scan hits: {len(hits)}")
+          assert len(hits) == 0, f"Scan failed: {hits}"
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shochu-linux-x86_64
+          path: dist/shochu-*-linux-x86_64.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shochu-pe-windows
+          path: pe-windows/
+
+  build-freebsd-x86_64:
+    needs: build-linux-x86_64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ inputs.version }}"
+          else
+            VER="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: shochu-pe-windows
+          path: pe-windows
+
+      - name: Build and test Shochu in FreeBSD 14.2 VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.2"
+          mem: 6G
+          cpu: 4
+          prepare: |
+            pkg install -y llvm20 curl ca_root_nss
+            ln -sf /usr/local/bin/clang20 /usr/local/bin/clang || true
+            ln -sf /usr/local/bin/ld.lld20 /usr/local/bin/ld.lld || true
+            ln -sf /usr/local/bin/llvm-strip20 /usr/local/bin/llvm-strip || true
+          run: |
+            set -eu
+            curl -fsSL https://h-lang.dev/install.sh | sh
+            export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+            hlc --version
+            ./build.sh test
+            ./build.sh --optimize=ReleaseSafe --with-pe-dlls=false --multi-arch=false
+            mkdir -p out/lib/shochu
+            cp -a pe-windows/* out/lib/shochu/
+            VER="${{ steps.ver.outputs.version }}"
+            STAGE="dist/shochu-${VER}-freebsd-x86_64"
+            rm -rf dist
+            mkdir -p "$STAGE"
+            cp -a out/* "$STAGE/"
+            cp README.md LICENSE NOTICE SHOCHU.md CHANGELOG.md VERSION "$STAGE/"
+            tar --uid=0 --gid=0 -C dist -czf "dist/shochu-${VER}-freebsd-x86_64.tar.gz" "shochu-${VER}-freebsd-x86_64"
+
+      - name: Scan FreeBSD release archive
+        run: |
+          python3 - << 'PY'
+          import tarfile, subprocess, tempfile, pathlib, re
+
+          dist = pathlib.Path("dist")
+          tarballs = list(dist.glob("shochu-*-freebsd-x86_64.tar.gz"))
+          assert len(tarballs) == 1, f"Expected 1 tarball, found {tarballs}"
+          bad = [
+              ("secret", re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY)")),
+              ("local_home", re.compile(r"/home/(?!runner/)")),
+          ]
+          hits = []
+          with tempfile.TemporaryDirectory() as td:
+              with tarfile.open(tarballs[0], "r:gz") as tf:
+                  tf.extractall(td, filter="data")
+              for p in pathlib.Path(td).rglob("*"):
+                  if not p.is_file():
+                      continue
+                  if p.parent.name == "bin" or p.suffix == ".so":
+                      out = subprocess.check_output(["strings", str(p)], text=True, errors="replace")
+                  elif p.suffix in (".md", ".txt", ".inf", ".desktop"):
+                      out = p.read_text(errors="replace")
+                  else:
+                      continue
+                  for name, rx in bad:
+                      m = rx.search(out)
+                      if m:
+                          hits.append((str(p.relative_to(td)), name, m.group(0)))
+          print(f"FreeBSD archive scan hits: {len(hits)}")
+          assert len(hits) == 0, f"Scan failed: {hits}"
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shochu-freebsd-x86_64
+          path: dist/shochu-*-freebsd-x86_64.tar.gz
+
+  publish-release:
+    needs: [build-linux-x86_64, build-freebsd-x86_64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release tarballs and generate checksums
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shochu-*-x86_64
+          merge-multiple: true
+          path: release-assets
+
+      - name: Compute SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum shochu-*.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ inputs.version }}"
+            TAG="v${VER}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VER="${TAG#v}"
+          fi
+          sed 's/^          //' <<EOF > release-notes.md
+          ## Shochu ${VER}
+
+          Standalone Windows compatibility tool built from scratch in H and assembly for Linux and FreeBSD as a replacement for Wine.
+
+          ### Included Archives
+          - \`shochu-${VER}-linux-x86_64.tar.gz\` — Linux x86_64 host runtime, loaders, tools, NLS tables, and Windows PE DLLs
+          - \`shochu-${VER}-freebsd-x86_64.tar.gz\` — FreeBSD x86_64 host runtime, loaders, tools, NLS tables, and Windows PE DLLs
+          - \`SHA256SUMS.txt\` — SHA-256 checksums for both archives
+
+          ### Highlights
+          - Standalone \`shochu\` launcher, ELF loaders, preloaders, \`shochuserver\` NT daemon, \`shochuboot\` prefix bootstrapper, \`shochupath\`, \`shochu-pe\`, and CLI utilities.
+          - PE64 and 32-bit WoW64 execution, \`x86_64\` SEH/VEH unwinding, futex-backed NT synchronization, and per-DLL symbol and override dispatch.
+          - X11/XWayland and native Wayland display backends with Vulkan 1.4 WSI and OpenGL support, PipeWire/ALSA audio, and DirectInput8/RawInput/evdev controller support.
+          - Layered core, engine, and per-game compatibility profiles.
+
+          Licensed under the BSD 3-Clause License.
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --title "Shochu ${VER}" --notes-file release-notes.md
+          else
+            gh release create "$TAG" release-assets/* --title "Shochu ${VER}" --notes-file release-notes.md
+          fi

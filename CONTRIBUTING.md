@@ -12,7 +12,7 @@ Thank you for your interest in contributing to **Shochu**! Testing and contribut
 ## Development Setup
 
 Requirements:
-- Linux (`x86_64`)
+- Linux or FreeBSD (`x86_64`)
 - **H (`hlc`)**
 - **Clang**, **LLD (`ld.lld`)**, **`llvm-dlltool`**, and **`llvm-strip`** (or `strip`)
 - **GCC** (with `-m32` multilib for `i386-unix`), `aarch64-linux-gnu-gcc` (for multi-arch loaders), and **MinGW-w64** import libraries (`x86_64-w64-mingw32`, `i686-w64-mingw32`)
@@ -34,12 +34,12 @@ Current development and validation are performed on an **AMD Ryzen CPU** and **A
 
 ### Reporting Game Issues
 
-If you are reporting an issue with a specific game, please open a GitHub issue on [buntatoes/shochu](https://github.com/buntatoes/shochu/issues) (or [buntatoes/pisco](https://github.com/buntatoes/pisco/issues) when running through Pisco / Steam Play) with:
+If you are reporting an issue with a specific game, please open a GitHub issue on [buntatoes/shochu](https://github.com/buntatoes/shochu/issues) with:
 - **Game title** (and Steam AppID / launcher, plus any launch options used)
 - **Steps to replicate** the issue
-- **Hardware & OS details** (CPU, GPU + driver/Mesa version, Linux distro, kernel version, display server Wayland vs. X11)
-- **Pisco version** used (and Shochu/Bitters/Tonic version or branch/commit if built from source)
-- **Logs (optional, helpful)** — `PROTON_LOG=1` / `PISCO_LOG=1` and `BITTERS_TRACE=1` output (scrubbed of personal paths or credentials)
+- **Hardware & OS details** (CPU, GPU + driver/Mesa version, Linux distro or FreeBSD release, kernel version, display server Wayland vs. X11)
+- **Shochu version** used (and branch/commit if built from source, plus Bitters/Tonic versions if used)
+- **Logs (optional, helpful)** — `SHOCHU_LOG=1` and `BITTERS_TRACE=1` output (scrubbed of personal paths or credentials)
 
 ## Pull Request Checklist
 

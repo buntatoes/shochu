@@ -157,7 +157,7 @@ end
 
 @[nogc]
 def bridge_disabled() -> Bool
-  env_flag_nonzero("SHOCHU_NO_STEAM_BRIDGE") or env_flag_nonzero("PISCO_NO_HOST_STEAM_RUNTIME")
+  env_flag_nonzero("SHOCHU_NO_STEAM_BRIDGE") or env_flag_nonzero("SHOCHU_NO_HOST_STEAM_RUNTIME")
 end
 
 @[nogc]
