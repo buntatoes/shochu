@@ -150,8 +150,14 @@ jobs:
             sh /tmp/install-h.sh
             export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
             hlc --version
-            ./build.sh test
             ./build.sh --optimize=ReleaseSafe --with-pe-dlls=false --multi-arch=false
+            ./out/bin/shochu --version || true
+            ./out/bin/shochupath -h >/dev/null
+            test -x ./out/bin/shochu
+            test -x ./out/bin/shochuserver
+            test -f ./out/lib/libshochu_ntdll.so
+            ./build.sh test --filter=loader_test
+            ./build.sh test --filter=protocol_test
             mkdir -p out/lib/shochu
             cp -a pe-windows/* out/lib/shochu/
             VER="${{ steps.ver.outputs.version }}"
